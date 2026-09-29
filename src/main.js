@@ -1,6 +1,4 @@
 import './style.css'
-import { supabase } from './supabaseClient.js'
-import { renderLogin } from './views/Login.js'
 import { renderDashboard } from './views/Dashboard.js'
 import { renderGoalForm } from './views/GoalForm.js'
 import { renderGoalDetail } from './views/GoalDetail.js'
@@ -35,20 +33,6 @@ function route() {
   renderDashboard(app)
 }
 
-function renderApp(session) {
-  if (!session) {
-    renderLogin(app)
-    return
-  }
-  route()
-}
+window.addEventListener('hashchange', route)
 
-window.addEventListener('hashchange', () => {
-  supabase.auth.getSession().then(({ data }) => renderApp(data.session))
-})
-
-supabase.auth.onAuthStateChange((_event, session) => {
-  renderApp(session)
-})
-
-supabase.auth.getSession().then(({ data }) => renderApp(data.session))
+route()
