@@ -42,6 +42,24 @@ export function periodLabel(period, key) {
   return key
 }
 
+// Parsea una clave diaria (YYYY-MM-DD) a Date local, evitando el corrimiento
+// de huso horario que da `new Date('YYYY-MM-DD')` (la interpreta como UTC).
+export function parseDailyKey(key) {
+  const [year, month, day] = key.split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
+// Etiqueta legible para el header de la vista de historial, ej. "lunes 29 de septiembre".
+export function formatDailyLabel(key) {
+  const date = parseDailyKey(key)
+  const texto = date.toLocaleDateString('es-AR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
+  return texto.charAt(0).toUpperCase() + texto.slice(1)
+}
+
 // Devuelve las últimas `count` claves de período, terminando en la actual,
 // en orden cronológico ascendente — para armar el eje X de un gráfico.
 export function recentPeriodKeys(period, count, from = new Date()) {

@@ -1,8 +1,8 @@
 import { supabase } from '../supabaseClient.js'
 import { periodKey, periodLabel, recentPeriodKeys } from './periods.js'
 
-async function getCurrentLog(goal) {
-  const key = periodKey(goal.period)
+async function getCurrentLog(goal, date = new Date()) {
+  const key = periodKey(goal.period, date)
   const { data, error } = await supabase
     .from('goal_logs')
     .select('*')
@@ -13,16 +13,16 @@ async function getCurrentLog(goal) {
   return { key, log: data }
 }
 
-export async function getProgress(goal) {
-  const { key, log } = await getCurrentLog(goal)
+export async function getProgress(goal, date = new Date()) {
+  const { key, log } = await getCurrentLog(goal, date)
   const target = goal.mode === 'counter' ? goal.target_count : 1
   const count = log?.count ?? 0
   return { periodKey: key, count, target, done: count >= target }
 }
 
-// Objetivo boolean: tocar marca/desmarca el cumplimiento del período actual.
-export async function toggleBoolean(goal) {
-  const { key, log } = await getCurrentLog(goal)
+// Objetivo boolean: tocar marca/desmarca el cumplimiento del período (hoy por defecto).
+export async function toggleBoolean(goal, date = new Date()) {
+  const { key, log } = await getCurrentLog(goal, date)
   if (log) {
     const { error } = await supabase.from('goal_logs').delete().eq('id', log.id)
     if (error) throw error
@@ -35,9 +35,9 @@ export async function toggleBoolean(goal) {
   return { periodKey: key, count: 1, target: 1, done: true }
 }
 
-// Objetivo counter: cada llamada suma una repetición al período actual.
-export async function incrementCounter(goal) {
-  const { key, log } = await getCurrentLog(goal)
+// Objetivo counter: cada llamada suma una repetición al período (hoy por defecto).
+export async function incrementCounter(goal, date = new Date()) {
+  const { key, log } = await getCurrentLog(goal, date)
   const target = goal.target_count
   if (log) {
     const newCount = log.count + 1
@@ -56,8 +56,8 @@ export async function incrementCounter(goal) {
 }
 
 // Objetivo counter: resta una repetición (por si te equivocaste). Nunca baja de 0.
-export async function decrementCounter(goal) {
-  const { key, log } = await getCurrentLog(goal)
+export async function decrementCounter(goal, date = new Date()) {
+  const { key, log } = await getCurrentLog(goal, date)
   const target = goal.target_count
   if (!log || log.count <= 0) {
     return { periodKey: key, count: 0, target, done: false }
