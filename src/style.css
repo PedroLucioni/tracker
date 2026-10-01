@@ -81,6 +81,31 @@ h2 {
   text-decoration: none;
 }
 
+.stack-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.day-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 20px;
+}
+
+.day-nav button {
+  background: var(--surface);
+  color: var(--text);
+  padding: 8px 14px;
+}
+
+.day-nav button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .stack {
   display: flex;
   flex-direction: column;
