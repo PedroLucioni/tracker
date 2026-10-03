@@ -12,8 +12,8 @@ export default defineConfig({
         name: 'Tracker',
         short_name: 'Tracker',
         description: 'Objetivos diarios, semanales y mensuales de Pedro',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        theme_color: '#15121b',
+        background_color: '#15121b',
         display: 'standalone',
         start_url: '/',
         icons: [

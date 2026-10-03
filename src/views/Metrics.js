@@ -7,10 +7,10 @@ let weeklyChart = null
 let monthlyChart = null
 
 function barColor(rate) {
-  if (rate === null) return 'rgba(148, 163, 184, 0.35)' // gris: sin objetivos ese período
-  if (rate >= 0.8) return '#22c55e'
-  if (rate >= 0.4) return '#3b82f6'
-  return '#ef4444'
+  if (rate === null) return 'rgba(167, 157, 179, 0.3)' // gris: sin objetivos ese período
+  if (rate >= 0.8) return '#6bd79a'
+  if (rate >= 0.4) return '#ff7a59'
+  return '#ff6b6b'
 }
 
 function renderChart(canvas, series) {
@@ -29,7 +29,10 @@ function renderChart(canvas, series) {
     },
     options: {
       responsive: true,
-      scales: { y: { beginAtZero: true, max: 100, ticks: { callback: (v) => `${v}%` } } },
+      scales: {
+        y: { beginAtZero: true, max: 100, ticks: { callback: (v) => `${v}%`, color: '#a79db3' }, grid: { color: '#372f41' } },
+        x: { ticks: { color: '#a79db3' }, grid: { color: '#372f41' } },
+      },
       plugins: {
         legend: { display: false },
         tooltip: {
@@ -57,10 +60,21 @@ export async function renderMetrics(root) {
       <p class="muted">Cumplimiento agregado de todos tus objetivos (los diarios se enrollan a semana/mes).</p>
 
       <h2>Cumplimiento semanal</h2>
-      <canvas id="weekly-chart" height="220"></canvas>
+      <div class="chart-card">
+        <canvas id="weekly-chart" height="220"></canvas>
+      </div>
 
       <h2>Cumplimiento mensual</h2>
-      <canvas id="monthly-chart" height="220"></canvas>
+      <div class="chart-card">
+        <canvas id="monthly-chart" height="220"></canvas>
+      </div>
+
+      <div class="legend">
+        <span class="legend-item"><span class="legend-dot" style="background:#6bd79a"></span>80% o más</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#ff7a59"></span>40% – 79%</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#ff6b6b"></span>Menos de 40%</span>
+        <span class="legend-item"><span class="legend-dot" style="background:rgba(167,157,179,0.5)"></span>Sin objetivos</span>
+      </div>
     </div>
   `
 

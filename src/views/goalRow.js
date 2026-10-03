@@ -13,14 +13,14 @@ export function progressBar({ count, target, done }) {
 export function goalRow(goal, progress) {
   const actionHtml =
     goal.mode === 'boolean'
-      ? `<button class="check ${progress.done ? 'done' : ''}" data-action="toggle" data-goal="${goal.id}">
+      ? `<button class="check ${progress.done ? 'done' : ''}" data-action="toggle" data-goal="${goal.id}" aria-pressed="${progress.done}" aria-label="${progress.done ? 'Marcar como no cumplido' : 'Marcar como cumplido'}">
            ${progress.done ? '✓' : ''}
          </button>`
       : `<div class="counter-actions">
-           <button class="counter-btn" data-action="decrement" data-goal="${goal.id}" ${progress.count <= 0 ? 'disabled' : ''}>
-             -1
+           <button class="counter-btn" data-action="decrement" data-goal="${goal.id}" aria-label="Restar uno" ${progress.count <= 0 ? 'disabled' : ''}>
+             −1
            </button>
-           <button class="counter-btn" data-action="increment" data-goal="${goal.id}" ${progress.done ? 'disabled' : ''}>
+           <button class="counter-btn" data-action="increment" data-goal="${goal.id}" aria-label="Sumar uno" ${progress.done ? 'disabled' : ''}>
              +1
            </button>
          </div>`

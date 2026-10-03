@@ -85,7 +85,7 @@ export async function renderHistory(root, dateStr) {
       </div>
       ${
         goals.length === 0
-          ? '<p class="muted">No tenés objetivos diarios.</p>'
+          ? '<div class="empty-state"><span class="emoji" aria-hidden="true">📭</span>No tenés objetivos diarios.</div>'
           : `<ul class="goal-list">${rows}</ul>`
       }
     </div>

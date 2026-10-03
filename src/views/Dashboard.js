@@ -4,7 +4,16 @@ import { getProgress, toggleBoolean, incrementCounter, decrementCounter } from '
 import { goalRow } from './goalRow.js'
 
 const PERIOD_LABEL = { daily: 'Hoy', weekly: 'Esta semana', monthly: 'Este mes' }
+const PERIOD_ICON = { daily: '☀️', weekly: '📆', monthly: '🌙' }
 const PERIOD_ORDER = ['daily', 'weekly', 'monthly']
+
+function greeting() {
+  const hour = new Date().getHours()
+  if (hour < 6) return 'Buenas noches'
+  if (hour < 12) return 'Buenos días'
+  if (hour < 20) return 'Buenas tardes'
+  return 'Buenas noches'
+}
 
 // Objetivos y progreso de la última vez que se renderizó el dashboard.
 // Vive fuera de renderDashboard para que el listener delegado (bindeado una
@@ -66,7 +75,7 @@ export async function renderDashboard(root) {
     if (items.length === 0) return ''
     return `
       <section>
-        <h2>${PERIOD_LABEL[period]}</h2>
+        <h2><span aria-hidden="true">${PERIOD_ICON[period]}</span> ${PERIOD_LABEL[period]}</h2>
         <ul class="goal-list">
           ${items.map(({ goal, progress }) => goalRow(goal, progress)).join('')}
         </ul>
@@ -77,14 +86,20 @@ export async function renderDashboard(root) {
   root.innerHTML = `
     <div class="screen">
       <header class="top-bar">
-        <h1>Tracker</h1>
+        <div>
+          <p class="eyebrow">Tracker</p>
+          <h1>${greeting()}</h1>
+        </div>
         <div class="stack-row">
-          <a class="link" href="#/history">historial</a>
-          <a class="link" href="#/metrics">métricas</a>
-          <button id="logout" class="link">salir</button>
+          <a class="icon-link" href="#/history" aria-label="Historial">🕑</a>
+          <a class="icon-link" href="#/metrics" aria-label="Métricas">📊</a>
+          <button id="logout" class="icon-link" aria-label="Cerrar sesión">⎋</button>
         </div>
       </header>
-      ${sections || '<p class="muted">Todavía no tenés objetivos.</p>'}
+      ${
+        sections ||
+        '<div class="empty-state"><span class="emoji" aria-hidden="true">🌱</span>Todavía no tenés objetivos.<br />Creá el primero con el botón de abajo.</div>'
+      }
       <a href="#/new" class="fab">+ Nuevo objetivo</a>
     </div>
   `
