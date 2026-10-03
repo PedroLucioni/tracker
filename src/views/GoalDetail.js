@@ -17,11 +17,20 @@ export async function renderGoalDetail(root, goalId, { onBack }) {
     <div class="screen">
       <button id="back" class="link">← volver</button>
       <h1>${goal.title}</h1>
-      <p class="muted">${PERIOD_LABEL[goal.period]} · ${MODE_LABEL[goal.mode]}${
-        goal.mode === 'counter' ? ` · meta: ${goal.target_count}` : ''
-      }</p>
+      <div class="badge-row">
+        <span class="badge">${PERIOD_LABEL[goal.period]}</span>
+        <span class="badge">${MODE_LABEL[goal.mode]}${goal.mode === 'counter' ? ` · meta ${goal.target_count}` : ''}</span>
+      </div>
 
-      <canvas id="history-chart" height="220"></canvas>
+      <h2>Últimos períodos</h2>
+      <div class="chart-card">
+        <canvas id="history-chart" height="220"></canvas>
+        <div class="legend">
+          <span class="legend-item"><span class="legend-dot" style="background:#6bd79a"></span>Cumplido</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#ff7a59"></span>En progreso</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#f3b65f"></span>Meta</span>
+        </div>
+      </div>
 
       <button id="delete" class="danger">Eliminar objetivo</button>
     </div>
@@ -44,13 +53,13 @@ export async function renderGoalDetail(root, goalId, { onBack }) {
         {
           label: 'Cumplido',
           data: history.map((h) => h.count),
-          backgroundColor: history.map((h) => (h.count >= h.target ? '#22c55e' : '#3b82f6')),
+          backgroundColor: history.map((h) => (h.count >= h.target ? '#6bd79a' : '#ff7a59')),
         },
         {
           label: 'Meta',
           data: history.map((h) => h.target),
           type: 'line',
-          borderColor: '#f59e0b',
+          borderColor: '#f3b65f',
           borderDash: [4, 4],
           pointRadius: 0,
         },
@@ -58,8 +67,11 @@ export async function renderGoalDetail(root, goalId, { onBack }) {
     },
     options: {
       responsive: true,
-      scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
-      plugins: { legend: { labels: { color: '#e2e8f0' } } },
+      scales: {
+        y: { beginAtZero: true, ticks: { precision: 0, color: '#a79db3' }, grid: { color: '#372f41' } },
+        x: { ticks: { color: '#a79db3' }, grid: { color: '#372f41' } },
+      },
+      plugins: { legend: { display: false } },
     },
   })
 }
