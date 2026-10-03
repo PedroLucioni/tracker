@@ -80,6 +80,7 @@ export async function renderDashboard(root) {
         <h1>Tracker</h1>
         <div class="stack-row">
           <a class="link" href="#/history">historial</a>
+          <a class="link" href="#/metrics">métricas</a>
           <button id="logout" class="link">salir</button>
         </div>
       </header>

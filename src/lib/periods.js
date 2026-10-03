@@ -14,6 +14,18 @@ function isoWeekInfo(date) {
   return { year: d.getUTCFullYear(), week }
 }
 
+// Inversa de isoWeekInfo: dado año + número de semana ISO, el lunes de esa
+// semana (como fecha local, sin componente horario).
+function isoWeekMonday(year, week) {
+  const jan4 = new Date(Date.UTC(year, 0, 4))
+  const jan4Day = jan4.getUTCDay() || 7
+  const week1Monday = new Date(jan4)
+  week1Monday.setUTCDate(jan4.getUTCDate() - (jan4Day - 1))
+  const monday = new Date(week1Monday)
+  monday.setUTCDate(week1Monday.getUTCDate() + (week - 1) * 7)
+  return new Date(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate())
+}
+
 export function periodKey(period, date = new Date()) {
   if (period === 'daily') {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
@@ -58,6 +70,44 @@ export function formatDailyLabel(key) {
     month: 'long',
   })
   return texto.charAt(0).toUpperCase() + texto.slice(1)
+}
+
+// Rango de fechas (local, inclusive) que cubre una period_key semanal o
+// mensual — para saber qué días diarios "caen dentro" de esa semana/mes.
+export function periodDateRange(period, key) {
+  if (period === 'weekly') {
+    const [yearStr, weekStr] = key.split('-W')
+    const start = isoWeekMonday(Number(yearStr), Number(weekStr))
+    const end = new Date(start)
+    end.setDate(end.getDate() + 6)
+    return { start, end }
+  }
+  if (period === 'monthly') {
+    const [yearStr, monthStr] = key.split('-')
+    const year = Number(yearStr)
+    const month = Number(monthStr)
+    const start = new Date(year, month - 1, 1)
+    const end = new Date(year, month, 0) // día 0 del mes siguiente = último día de este mes
+    return { start, end }
+  }
+  throw new Error(`periodDateRange no soporta period="${period}"`)
+}
+
+// Claves diarias (YYYY-MM-DD) dentro de un rango, recortadas a "hoy" si el
+// rango se extiende al futuro (período semanal/mensual todavía en curso).
+export function dailyKeysInRange(start, end) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const effectiveEnd = end > today ? today : end
+
+  const keys = []
+  const cursor = new Date(start)
+  cursor.setHours(0, 0, 0, 0)
+  while (cursor <= effectiveEnd) {
+    keys.push(periodKey('daily', cursor))
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  return keys
 }
 
 // Devuelve las últimas `count` claves de período, terminando en la actual,
