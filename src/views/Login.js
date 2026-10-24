@@ -1,12 +1,16 @@
 import { supabase } from '../supabaseClient.js'
+import { icon } from '../ui/icons.js'
 
 export function renderLogin(root) {
   root.innerHTML = `
     <div class="screen screen-center">
+      <p class="eyebrow">${icon('lock', { size: 14 })}Acceso privado</p>
       <h1>Tracker</h1>
       <p class="muted">Iniciá sesión para ver tus objetivos.</p>
       <form id="login-form" class="stack">
+        <label class="sr-only" for="email">Email</label>
         <input type="email" id="email" placeholder="Email" required autocomplete="username" />
+        <label class="sr-only" for="password">Contraseña</label>
         <input type="password" id="password" placeholder="Contraseña" required autocomplete="current-password" />
         <button type="submit">Entrar</button>
         <p id="login-error" class="error"></p>

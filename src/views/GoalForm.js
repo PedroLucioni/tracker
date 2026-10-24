@@ -1,9 +1,10 @@
 import { createGoal } from '../lib/goals.js'
+import { icon } from '../ui/icons.js'
 
 export function renderGoalForm(root, { onSaved, onCancel }) {
   root.innerHTML = `
     <div class="screen">
-      <button id="back" class="link">← volver</button>
+      <button id="back" class="link">${icon('chevronLeft', { size: 16 })}volver</button>
       <h1>Nuevo objetivo</h1>
       <form id="goal-form" class="stack">
         <label>

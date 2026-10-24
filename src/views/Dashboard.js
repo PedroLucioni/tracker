@@ -2,9 +2,11 @@ import { supabase } from '../supabaseClient.js'
 import { listGoals } from '../lib/goals.js'
 import { getProgress, toggleBoolean, incrementCounter, decrementCounter } from '../lib/logs.js'
 import { goalRow } from './goalRow.js'
+import { icon } from '../ui/icons.js'
+import { skeletonScreen } from '../ui/skeleton.js'
 
 const PERIOD_LABEL = { daily: 'Hoy', weekly: 'Esta semana', monthly: 'Este mes' }
-const PERIOD_ICON = { daily: '☀️', weekly: '📆', monthly: '🌙' }
+const PERIOD_ICON = { daily: 'sun', weekly: 'calendar', monthly: 'moon' }
 const PERIOD_ORDER = ['daily', 'weekly', 'monthly']
 
 function greeting() {
@@ -60,7 +62,7 @@ async function handleDashboardClick(e) {
 }
 
 export async function renderDashboard(root) {
-  root.innerHTML = `<div class="screen"><p class="muted">Cargando…</p></div>`
+  root.innerHTML = skeletonScreen({ rows: 3 })
 
   const goals = await listGoals()
   state = new Map()
@@ -75,7 +77,7 @@ export async function renderDashboard(root) {
     if (items.length === 0) return ''
     return `
       <section>
-        <h2><span aria-hidden="true">${PERIOD_ICON[period]}</span> ${PERIOD_LABEL[period]}</h2>
+        <h2><span class="section-icon">${icon(PERIOD_ICON[period], { size: 16 })}</span>${PERIOD_LABEL[period]}</h2>
         <ul class="goal-list">
           ${items.map(({ goal, progress }) => goalRow(goal, progress)).join('')}
         </ul>
@@ -90,17 +92,17 @@ export async function renderDashboard(root) {
           <p class="eyebrow">Tracker</p>
           <h1>${greeting()}</h1>
         </div>
-        <div class="stack-row">
-          <a class="icon-link" href="#/history" aria-label="Historial">🕑</a>
-          <a class="icon-link" href="#/metrics" aria-label="Métricas">📊</a>
-          <button id="logout" class="icon-link" aria-label="Cerrar sesión">⎋</button>
+        <div class="icon-group">
+          <a class="icon-link" href="#/history" aria-label="Historial">${icon('clock')}</a>
+          <a class="icon-link" href="#/metrics" aria-label="Métricas">${icon('chartBar')}</a>
+          <button id="logout" class="icon-link" aria-label="Cerrar sesión">${icon('logout')}</button>
         </div>
       </header>
       ${
         sections ||
-        '<div class="empty-state"><span class="emoji" aria-hidden="true">🌱</span>Todavía no tenés objetivos.<br />Creá el primero con el botón de abajo.</div>'
+        `<div class="empty-state">${icon('sprout', { size: 36, strokeWidth: 1.5 })}Todavía no tenés objetivos.<br />Creá el primero con el botón de abajo.</div>`
       }
-      <a href="#/new" class="fab">+ Nuevo objetivo</a>
+      <a href="#/new" class="fab">${icon('plus', { size: 18 })}Nuevo objetivo</a>
     </div>
   `
 

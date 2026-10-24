@@ -2,6 +2,8 @@ import { listGoals } from '../lib/goals.js'
 import { getProgress, toggleBoolean, incrementCounter, decrementCounter } from '../lib/logs.js'
 import { periodKey, parseDailyKey, formatDailyLabel } from '../lib/periods.js'
 import { goalRow } from './goalRow.js'
+import { icon } from '../ui/icons.js'
+import { skeletonScreen } from '../ui/skeleton.js'
 
 // Objetivos y progreso del día que se está mirando. Igual patrón que
 // Dashboard.js: vive fuera de renderHistory para que el listener delegado
@@ -62,7 +64,7 @@ export async function renderHistory(root, dateStr) {
   const key = periodKey('daily', currentDate)
   const todayKey = periodKey('daily', new Date())
 
-  root.innerHTML = `<div class="screen"><p class="muted">Cargando…</p></div>`
+  root.innerHTML = skeletonScreen({ rows: 3 })
 
   const goals = (await listGoals()).filter((goal) => goal.period === 'daily')
   state = new Map()
@@ -76,16 +78,16 @@ export async function renderHistory(root, dateStr) {
 
   root.innerHTML = `
     <div class="screen">
-      <button id="back" class="link">← volver</button>
+      <button id="back" class="link">${icon('chevronLeft', { size: 16 })}volver</button>
       <h1>Historial</h1>
       <div class="day-nav">
-        <button data-nav="prev">← anterior</button>
+        <button data-nav="prev">${icon('chevronLeft', { size: 16 })}anterior</button>
         <span>${formatDailyLabel(key)}${key === todayKey ? ' · hoy' : ''}</span>
-        <button data-nav="next" ${key >= todayKey ? 'disabled' : ''}>siguiente →</button>
+        <button data-nav="next" ${key >= todayKey ? 'disabled' : ''}>siguiente${icon('chevronRight', { size: 16 })}</button>
       </div>
       ${
         goals.length === 0
-          ? '<div class="empty-state"><span class="emoji" aria-hidden="true">📭</span>No tenés objetivos diarios.</div>'
+          ? `<div class="empty-state">${icon('inbox', { size: 36, strokeWidth: 1.5 })}No tenés objetivos diarios.</div>`
           : `<ul class="goal-list">${rows}</ul>`
       }
     </div>
