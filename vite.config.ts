@@ -1,19 +1,19 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
+import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
-  server: {
-    host: true,
-  },
+  server: { host: true },
   plugins: [
+    react(),
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
         name: 'Tracker',
         short_name: 'Tracker',
         description: 'Objetivos diarios, semanales y mensuales de Pedro',
-        theme_color: '#140f1a',
-        background_color: '#140f1a',
+        theme_color: '#0b0b0f',
+        background_color: '#0b0b0f',
         display: 'standalone',
         start_url: '/',
         icons: [
@@ -23,4 +23,9 @@ export default defineConfig({
       },
     }),
   ],
+  test: {
+    environment: 'jsdom',
+    setupFiles: './src/test/setup.ts',
+    css: true,
+  },
 })
