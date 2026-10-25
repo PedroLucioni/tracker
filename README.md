@@ -8,8 +8,9 @@ gráficos de progreso. PWA instalable desde el iPhone.
 1. Creá un proyecto en [supabase.com](https://supabase.com) (o usá uno
    existente).
 2. En el SQL Editor de Supabase, corré `supabase/schema.sql`.
-3. En **Authentication → Users**, creá tu usuario (email/password) a mano
-   — es una app de un solo usuario, no hace falta signup público.
+3. Para conservar el acceso directo actual, corré
+   `supabase/disable_auth_temporal.sql`. Esto desactiva RLS y está pensado
+   únicamente para esta app personal; no publiques la URL para terceros.
 4. Copiá `.env.local.example` a `.env.local` y completá `VITE_SUPABASE_URL`
    y `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
 5. `npm install`
