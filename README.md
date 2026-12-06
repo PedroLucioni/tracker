@@ -49,9 +49,9 @@ gráficos de progreso. PWA instalable desde el iPhone.
 
 ## Notas
 
-- Los íconos en `public/icons/` son placeholders sólidos generados con
-  `scripts/generate-icons.cjs`. Reemplazarlos por íconos reales antes de
-  publicar la app.
+- El ícono de Tracker se edita en `public/icons/icon.svg`. Con las
+  dependencias instaladas, `npm run icons` usa Sharp para regenerar el
+  favicon y los PNG para iPhone y Android, incluida la variante maskable.
 - Para instalarla de verdad en el iPhone (Safari → Compartir → Agregar a
   inicio) hace falta deployarla con HTTPS (Vercel/Netlify) — pendiente
   como siguiente paso.
