@@ -3,6 +3,7 @@ import { Bot, Check, Copy, KeyRound, LogOut, UserRound } from 'lucide-react'
 import { Button, ConfirmDialog, ErrorState, Field, ScreenHeader, Skeleton, TextInput, Toast } from '../components/ui'
 import { useAuth } from '../auth/AuthProvider'
 import { createAgentToken, isAgentTokenActive, listAgentTokens, revokeAgentToken } from '../lib/agentTokens'
+import { AssistantSettingsCard } from '../components/AssistantSettingsCard'
 import type { AgentToken } from '../lib/types'
 import '../auth/auth.css'
 
@@ -171,9 +172,10 @@ function AgentTokensCard() {
 export function SettingsScreen() {
   return (
     <div className="screen">
-      <ScreenHeader eyebrow="Cuenta" title="Ajustes" description="Tu sesión y los accesos del agente de ChatGPT." />
+      <ScreenHeader eyebrow="Cuenta" title="Ajustes" description="Tu sesión, el asistente y los accesos del agente de ChatGPT." />
       <div className="settingsStack">
         <AccountCard />
+        <AssistantSettingsCard />
         <AgentTokensCard />
       </div>
     </div>

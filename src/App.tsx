@@ -15,6 +15,7 @@ const SettingsScreen = lazy(() => import('./screens/SettingsScreen').then(({ Set
 const TrainingScreen = lazy(() => import('./screens/TrainingScreen').then(({ TrainingScreen }) => ({ default: TrainingScreen })))
 const TrainingLogScreen = lazy(() => import('./screens/TrainingLogScreen').then(({ TrainingLogScreen }) => ({ default: TrainingLogScreen })))
 const TrainingPlanScreen = lazy(() => import('./screens/TrainingPlanScreen').then(({ TrainingPlanScreen }) => ({ default: TrainingPlanScreen })))
+const AssistantScreen = lazy(() => import('./screens/AssistantScreen').then(({ AssistantScreen }) => ({ default: AssistantScreen })))
 const MealsScreen = lazy(() => import('./screens/MealsScreen').then(({ MealsScreen }) => ({ default: MealsScreen })))
 const MealLogScreen = lazy(() => import('./screens/MealLogScreen').then(({ MealLogScreen }) => ({ default: MealLogScreen })))
 const MealPlanScreen = lazy(() => import('./screens/MealPlanScreen').then(({ MealPlanScreen }) => ({ default: MealPlanScreen })))
@@ -26,6 +27,7 @@ function RoutedScreen() {
       : route.name === 'metrics' ? <MetricsScreen />
         : route.name === 'goal-detail' ? <GoalDetailScreen goalId={route.goalId} />
           : route.name === 'settings' ? <SettingsScreen />
+            : route.name === 'assistant' ? <AssistantScreen />
             : route.name === 'training' ? <TrainingScreen week={route.week} />
               : route.name === 'training-log' ? <TrainingLogScreen />
                 : route.name === 'training-plan' ? <TrainingPlanScreen weekStart={route.weekStart} />
