@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'self'; connect-src https://PROJECT_REF.supabase.co; form-action 'none'; base-uri 'none'">
+  <meta name="tracker-project" content="https://PROJECT_REF.supabase.co">
+  <meta name="tracker-publishable-key" content="PUBLISHABLE_KEY">
+  <meta name="tracker-oauth-client" content="OAUTH_CLIENT_ID">
+  <meta name="tracker-oauth-redirect" content="CHATGPT_REDIRECT_URL">
+  <title>Autorizar Tracker en ChatGPT</title>
+  <script src="./tracker-oauth.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Conectar Tracker con ChatGPT</h1>
+    <p id="notice" role="status">Verificando la solicitud…</p>
+    <form id="login" method="post" hidden>
+      <p><label>Correo de Tracker <input type="email" name="email" autocomplete="username" required></label></p>
+      <p><label>Contraseña <input type="password" name="password" autocomplete="current-password" required></label></p>
+      <button>Iniciar sesión</button>
+    </form>
+    <section id="consent" hidden>
+      <p>ChatGPT podrá consultar y modificar tus objetivos, entrenamientos, comidas y revisiones.</p>
+      <button type="button" id="approve">Autorizar</button>
+      <button type="button" id="deny">Cancelar</button>
+    </section>
+  </main>
+</body>
+</html>
