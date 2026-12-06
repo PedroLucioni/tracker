@@ -304,9 +304,14 @@ create policy "meal_plan_items: parent own" on public.meal_plan_items
 -- ---------------------------------------------------------------------------
 -- 5. Storage: bucket privado meal-photos, path {user_id}/{uuid}.jpg
 -- ---------------------------------------------------------------------------
-insert into storage.buckets (id, name, public, file_size_limit)
-values ('meal-photos', 'meal-photos', false, 10485760) -- 10 MB
-on conflict (id) do update set public = false;
+-- Solo JPEG (la app y el agente siempre suben image/jpeg). Si el bucket ya
+-- existía, también se le aplican el límite y el tipo permitido.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('meal-photos', 'meal-photos', false, 10485760, array['image/jpeg']) -- 10 MB
+on conflict (id) do update set
+  public = false,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists "meal-photos: select own" on storage.objects;
 create policy "meal-photos: select own" on storage.objects
