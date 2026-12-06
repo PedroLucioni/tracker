@@ -1,5 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="11" fill="#140f1a"/>
-  <path d="M24 5C16 13.5 11.5 20.5 11.5 28c0 7.5 5.6 13.5 12.5 13.5S36.5 35.5 36.5 28c0-8-4.3-15-12.5-23z" fill="#ff5f3d"/>
-  <path d="M25.5 17c-3.4 5-5 8.7-5 12.2 0 3.7 2.9 6.6 6.4 6.6 1 0 1.9-.2 2.7-.6-2.6-.6-4.6-3-4.6-5.9 0-3 1.6-6.4 4.4-9.6-1.1-1-2.4-1.9-3.9-2.7z" fill="#f6efe6" opacity=".82"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="tile" x2="0" y2="1">
+      <stop stop-color="#24212e"/>
+      <stop offset="1" stop-color="#0b0b0f"/>
+    </linearGradient>
+    <linearGradient id="ember" x2="0" y2="1">
+      <stop stop-color="#ffb092"/>
+      <stop offset="1" stop-color="#ff7849"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="114" fill="url(#tile)"/>
+  <circle cx="256" cy="256" r="155" fill="none" stroke="#4b3a48" stroke-width="26"/>
+  <path d="M256 101a155 155 0 1 0 151 190" fill="none" stroke="#ff7849" stroke-width="26" stroke-linecap="round"/>
+  <path fill="url(#ember)" fill-rule="evenodd"
+    d="M273 149c-6 48 77 74 77 137a94 94 0 0 1-188 0c0-38 23-66 52-90-3 24 3 37 16 45 4-38 24-67 43-92Zm-11 121c4 26 31 34 31 58a37 37 0 0 1-74 0c0-21 18-41 43-58Z"/>
 </svg>

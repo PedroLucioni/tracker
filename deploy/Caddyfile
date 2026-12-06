@@ -1,0 +1,36 @@
+:80 {
+	root * /srv/tracker
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+	}
+
+	handle /tracker-oauth.html {
+		header Cache-Control no-cache
+		header Referrer-Policy no-referrer
+		header Content-Security-Policy "frame-ancestors 'none'"
+		file_server
+	}
+
+	handle /assets/* {
+		@asset file
+		header @asset Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	@pwa path / /index.html /sw.js /registerSW.js /manifest.webmanifest
+	handle @pwa {
+		header Cache-Control no-cache
+		file_server
+	}
+
+	handle {
+		route {
+			try_files {path} /index.html
+			header /index.html Cache-Control no-cache
+			file_server
+		}
+	}
+}

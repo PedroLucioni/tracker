@@ -1,0 +1,306 @@
+import { readFile } from 'node:fs/promises'
+import { describe, expect, it, vi } from 'vitest'
+import { prepareMessages } from '../src/chat-input.js'
+import { Credentials } from '../src/credentials.js'
+import { createApp } from '../src/http.js'
+import { createService } from '../src/service.js'
+import { localDate, nextReview, scheduledSlot, StateStore } from '../src/state.js'
+import { loadTools, openApiTools } from '../src/tools.js'
+import { completed, fixture, now, registration, upstreamStream } from './fixtures.js'
+
+const schema = JSON.parse(await readFile(new URL('../assets/tracker-openapi.json', import.meta.url), 'utf8'))
+const jpeg = Uint8Array.of(0xff, 0xd8, 0xff, 0xff, 0xd9)
+
+const ownerId = '934b13e3-2896-49af-b7e3-580ad988e622'
+const jwt = (claims: object) =>
+  ['{"alg":"ES256"}', JSON.stringify(claims)].map((part) => Buffer.from(part).toString('base64url')).join('.') + '.c2ln'
+const tokens = {
+  owner: jwt({ sub: ownerId, role: 'authenticated' }),
+  other: jwt({ sub: 'other-user', role: 'authenticated' }),
+  expired: jwt({ sub: ownerId, role: 'authenticated', exp: 1 }),
+  connector: jwt({ sub: ownerId, role: 'authenticated', client_id: 'chatgpt-connector' }),
+}
+
+function events(text: string) {
+  return text.trim().split('\n\n').filter((frame) => frame.startsWith('event: '))
+    .map((frame) => {
+      const [event, data] = frame.split('\n')
+      return { event: event.slice(7), data: JSON.parse(data.slice(6)) }
+    })
+}
+
+async function setup(connected = true, openai?: (payload: Record<string, unknown>) => Response | Promise<Response>) {
+  const config = await fixture()
+  const credentials = new Credentials(config.dataDir, config.key)
+  if (connected) await credentials.write(registration())
+  const photoPath = `${config.ownerId}/73af9aab-d34c-4ecd-9f86-fc6356eb60fa.jpg`
+  const signedUrl = `${config.supabaseOrigin}/storage/v1/object/sign/meal-photos/${photoPath}?token=fake-signed-token`
+  const http = vi.fn<typeof fetch>(async (input, init) => {
+    const url = new URL(String(input))
+    const headers = new Headers(init?.headers)
+    if (url.href === `${config.agentUrl}/openapi.json`) return Response.json(schema)
+    if (url.href === `${config.supabaseOrigin}/auth/v1/user`) {
+      expect(headers.get('apikey')).toBe(config.anonKey)
+      const bearer = headers.get('authorization')
+      if (bearer === `Bearer ${tokens.expired}`) return Response.json({}, { status: 401 })
+      const owner = bearer === `Bearer ${tokens.owner}` || bearer === `Bearer ${tokens.connector}`
+      return Response.json({ id: owner ? config.ownerId : 'other-user' })
+    }
+    if (url.href === signedUrl) {
+      expect(init?.redirect).toBe('error')
+      return new Response(jpeg, { headers: { 'Content-Type': 'image/jpeg' } })
+    }
+    if (url.href === `${config.agentUrl}/log_meal`) {
+      expect(headers.get('authorization')).toBe(`Bearer ${config.agentToken}`)
+      expect(init?.method).toBe('POST')
+      expect(JSON.parse(String(init?.body))).toEqual({ photo_path: photoPath, description: 'Milanesa', kcal: 780 })
+      return Response.json({ id: 'meal-id', photo_path: photoPath })
+    }
+    if (url.href === 'https://api.openai.com/v1/models') {
+      expect(headers.get('authorization')).toBe('Bearer fake-access')
+      return Response.json({
+        models: [
+          { slug: 'test-model', visibility: 'list' }, { slug: 'hidden', visibility: 'hide' },
+          { slug: 'second-model', display_name: 'Segundo', visibility: 'list' },
+        ],
+      })
+    }
+    if (url.href === 'https://api.openai.com/v1/responses' && openai) {
+      expect(headers.get('authorization')).toBe('Bearer fake-access')
+      return openai(JSON.parse(String(init!.body)))
+    }
+    throw new Error(`Unexpected mock path: ${url.pathname}`)
+  })
+  const service = await createService(config, http, () => now)
+  const app = createApp(config, service, http)
+  const headers = {
+    Authorization: `Bearer ${tokens.owner}`,
+    Origin: config.allowedOrigin,
+    'Content-Type': 'application/json',
+  }
+  const chat = (body: unknown) => app.request('/v1/chat', { method: 'POST', headers, body: JSON.stringify(body) })
+  return { app, chat, config, credentials, headers, http, photoPath, signedUrl, service }
+}
+
+describe('Contrato de Tracker Assistant', () => {
+  it('validates the Supabase access token against Auth and allows only the owner and app origin', async () => {
+    const { app, config, headers, http } = await setup(false)
+    expect(await (await app.request('/health')).json()).toEqual({ ok: true })
+    expect((await app.request('/v1/status')).status).toBe(401)
+    expect(config.ownerId).toBe(ownerId)
+    for (const invalidToken of [tokens.other, tokens.expired, tokens.connector]) {
+      const response = await app.request('/v1/status', { headers: { ...headers, Authorization: `Bearer ${invalidToken}` } })
+      expect(response.status).toBe(401)
+      expect(await response.json()).toMatchObject({ code: 'unauthorized' })
+    }
+    const owner = await app.request('/v1/status', { headers })
+    expect(owner.headers.get('access-control-allow-origin')).toBe(config.allowedOrigin)
+    expect(await owner.json()).toEqual({
+      connected: false, model: null, models: [], daily: { used: 0, cap: 100 },
+      weekly_review: { next_run: '2026-12-14T11:00:00.000Z' },
+    })
+    const wrongOrigin = await app.request('/v1/status', { headers: { ...headers, Origin: 'https://wrong.invalid' } })
+    expect(wrongOrigin.status).toBe(401)
+    expect(wrongOrigin.headers.get('access-control-allow-origin')).toBeNull()
+    const preflight = await app.request('/v1/chat', { method: 'OPTIONS', headers: { Origin: config.allowedOrigin } })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('access-control-allow-origin')).toBe(config.allowedOrigin)
+    const wrongChat = await app.request('/v1/chat', { method: 'POST' })
+    expect(wrongChat.status).toBe(401)
+    expect(events(await wrongChat.text())).toMatchObject([{ event: 'error', data: { code: 'unauthorized' } }])
+    expect(http.mock.calls.filter(([url]) => String(url).includes('/auth/v1/user'))).toHaveLength(4)
+  })
+
+  it('uses visible models, saves settings and validates input before starting a chat', async () => {
+    const { app, headers, chat } = await setup()
+    const status = await (await app.request('/v1/status', { headers })).json()
+    expect(status).toMatchObject({
+      connected: true, account: { email: 'example@example.invalid' },
+      model: 'test-model', models: ['test-model', 'second-model'],
+    })
+    const update = await app.request('/v1/settings', {
+      method: 'PUT', headers, body: JSON.stringify({ model: 'second-model', daily_cap: 11 }),
+    })
+    expect(await update.json()).toMatchObject({ model: 'second-model', daily: { used: 0, cap: 11 } })
+    const hidden = await app.request('/v1/settings', { method: 'PUT', headers, body: '{"model":"hidden"}' })
+    expect(hidden.status).toBe(400)
+    const wrongRole = await chat({ messages: [{ role: 'assistant', content: 'hola' }] })
+    expect(wrongRole.status).toBe(400)
+    expect(events(await wrongRole.text())).toMatchObject([{ event: 'error', data: { code: 'bad_request' } }])
+    const large = await chat({ messages: [{ role: 'user', content: 'a'.repeat(264_000) }] })
+    expect([400, 413]).toContain(large.status)
+    expect(events(await large.text())).toMatchObject([{ event: 'error', data: { code: 'bad_request' } }])
+  })
+
+  it('converts GET, POST and DELETE from the versioned OpenAPI and strips synthetic Actions inputs', () => {
+    const tools = openApiTools(schema)
+    expect(tools.size).toBe(Object.keys(schema.paths).length)
+    expect(tools.get('get_training_plan')).toMatchObject({
+      method: 'GET', definition: { type: 'function', strict: false, parameters: { required: ['week_start'] } },
+    })
+    const meal = tools.get('log_meal')!
+    expect(meal.method).toBe('POST')
+    const parameters = meal.definition.parameters.properties
+    expect(parameters).toHaveProperty('photo_path')
+    expect(parameters).not.toHaveProperty('openaiFileIdRefs')
+    expect(tools.get('delete_meal_log')).toMatchObject({ method: 'DELETE', path: '/delete_meal_log' })
+  })
+
+  it('loads tools from the bundled OpenAPI when the Edge Function is unavailable', async () => {
+    const http = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 503 }))
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const tools = await loadTools('https://mock.invalid/tracker-agent', schema, http)
+      expect(tools.get('log_meal')).toBeDefined()
+      expect(http).toHaveBeenCalledWith('https://mock.invalid/tracker-agent/openapi.json', expect.objectContaining({ redirect: 'error' }))
+    } finally {
+      warning.mockRestore()
+    }
+  })
+
+  it('replays complete output items and tool results, downloads signed JPEGs and streams the agreed events', async () => {
+    let round = 0
+    const reasoning = { type: 'reasoning', id: 'reasoning-id', encrypted_content: 'opaque', summary: [] }
+    const { chat, photoPath, signedUrl } = await setup(true, (request) => {
+      expect(request).toMatchObject({ model: 'test-model', store: false, stream: true, include: ['reasoning.encrypted_content'] })
+      for (const field of ['previous_response_id', 'temperature', 'max_output_tokens']) expect(request).not.toHaveProperty(field)
+      expect(request.instructions).toContain('Buenos Aires')
+      expect(request.tools).toMatchObject([{ type: 'namespace', name: 'tracker' }])
+      const toolCall = {
+        type: 'function_call', namespace: 'tracker', name: 'log_meal', call_id: 'call-1',
+        arguments: JSON.stringify({ photo_path: photoPath, description: 'Milanesa', kcal: 780 }),
+      }
+      const history = request.input as Record<string, unknown>[]
+      expect(history[0]).toMatchObject({
+        role: 'user', content: [
+          { type: 'input_text', text: 'Milanesa' },
+          { type: 'input_text', text: expect.stringContaining(photoPath) },
+          { type: 'input_image', image_url: `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}` },
+        ],
+      })
+      // A reasoning item without encrypted_content cannot be replayed with store:false.
+      const stateless = { type: 'reasoning', id: 'stateless-reasoning', summary: [] }
+      if (round++ === 0) {
+        return upstreamStream({ type: 'response.output_item.done', item: toolCall }, completed(stateless, reasoning, toolCall))
+      }
+      expect(history).not.toContainEqual(stateless)
+      expect(history.slice(-3)).toEqual([
+        reasoning, toolCall,
+        { type: 'function_call_output', call_id: 'call-1', output: JSON.stringify({ id: 'meal-id', photo_path: photoPath }) },
+      ])
+      return upstreamStream(
+        { type: 'response.output_text.delta', delta: 'Registré ' },
+        { type: 'response.output_text.delta', delta: 'tu comida.' },
+        completed({ type: 'message', content: [{ type: 'output_text', text: 'Registré tu comida.' }] }),
+      )
+    })
+    const response = await chat({ messages: [
+      { role: 'user', content: 'Milanesa', images: [{ url: signedUrl, photo_path: photoPath }] },
+      { role: 'assistant', content: 'Estimo 780 kcal. ¿La guardo?' },
+      { role: 'user', content: 'Sí' },
+    ], client_time: '2026-12-07T08:00:10-03:00' })
+    expect(response.headers.get('content-type')).toContain('text/event-stream')
+    expect(response.headers.get('x-accel-buffering')).toBe('no')
+    expect(response.headers.get('cache-control')).toBe('no-store, no-transform')
+    expect(events(await response.text())).toEqual([
+      { event: 'tool', data: { id: 'call-1', name: 'log_meal', status: 'start', summary: 'Consultando Tracker.' } },
+      { event: 'tool', data: { id: 'call-1', name: 'log_meal', status: 'done', summary: 'Registré: Milanesa (780 kcal)' } },
+      { event: 'delta', data: { text: 'Registré ' } },
+      { event: 'delta', data: { text: 'tu comida.' } },
+      { event: 'done', data: {
+        message: { role: 'assistant', content: 'Registré tu comida.' },
+        tools: [{ name: 'log_meal', summary: 'Registré: Milanesa (780 kcal)' }],
+      } },
+    ])
+    expect(round).toBe(2)
+  })
+
+  it('maps plan limits from HTTP and failed SSE, and rejects streams without response.completed', async () => {
+    const body = { messages: [{ role: 'user', content: 'Hola' }] }
+    const quota = { code: 'subscription_sharing_usage_limit_exceeded' }
+    const sources = [
+      { openai: () => Response.json({ error: quota }, { status: 429 }), code: 'plan_quota' },
+      { openai: () => upstreamStream({ type: 'response.failed', response: { error: quota } }), code: 'plan_quota' },
+      { openai: () => upstreamStream({ type: 'response.output_text.delta', delta: 'Parte' }), code: 'upstream' },
+    ]
+    for (const { openai, code } of sources) {
+      const { chat } = await setup(true, openai)
+      expect(events(await (await chat(body)).text()).at(-1)).toMatchObject({ event: 'error', data: { code } })
+    }
+    const { chat } = await setup(false)
+    expect(events(await (await chat(body)).text())).toMatchObject([{ event: 'error', data: { code: 'not_connected' } }])
+  })
+
+  it('rejects unrelated paths, invalid content types and streamed photos over 10 MB', async () => {
+    const { config, photoPath, signedUrl } = await setup(false)
+    const signal = AbortSignal.timeout(6000)
+    const http = vi.fn<typeof fetch>()
+    const prepare = (url: string) => prepareMessages(
+      [{ role: 'user', content: '', images: [{ url, photo_path: photoPath }] }], config, http, signal,
+    )
+    await expect(prepare(signedUrl.replace(config.supabaseOrigin, 'https://wrong.invalid'))).rejects.toMatchObject({ code: 'bad_request' })
+    await expect(prepare(signedUrl.replace('meal-photos/', 'other-photos/'))).rejects.toMatchObject({ code: 'bad_request' })
+    expect(http).not.toHaveBeenCalled()
+    http.mockResolvedValueOnce(new Response(jpeg, { headers: { 'Content-Type': 'image/png' } }))
+    await expect(prepare(signedUrl)).rejects.toMatchObject({ code: 'bad_request' })
+    const imageBody = new ReadableStream({
+      start(controller) {
+        const chunk = new Uint8Array(1024 * 1024)
+        for (let i = 0; i < 11; i++) controller.enqueue(chunk)
+        controller.close()
+      },
+    })
+    http.mockResolvedValueOnce(new Response(imageBody, { headers: { 'Content-Type': 'image/jpeg' } }))
+    await expect(prepare(signedUrl)).rejects.toMatchObject({ code: 'bad_request' })
+  })
+
+  it('persists the daily cap, serializes concurrent consumption and resets at midnight in Buenos Aires', async () => {
+    const { dataDir } = await fixture()
+    const store = new StateStore(dataDir)
+    const before = new Date('2026-12-07T02:59:59Z')
+    const midnight = new Date('2026-12-07T03:00:00Z')
+    expect(localDate(before)).toBe('2026-12-06')
+    expect(localDate(midnight)).toBe('2026-12-07')
+    await store.update((state) => { state.daily_cap = 1 })
+    const results = await Promise.allSettled([store.consume(before), new StateStore(dataDir).consume(before)])
+    expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
+    await expect(store.consume(before)).rejects.toMatchObject({ code: 'daily_cap' })
+    await expect(new StateStore(dataDir).consume(midnight)).resolves.toBeUndefined()
+    expect((await store.read()).usage).toEqual({ day: '2026-12-07', used: 1 })
+  })
+
+  it('runs and records one scheduled weekly review and rejects an overlapping manual review', async () => {
+    let count = 0
+    let entered!: () => void
+    let release!: () => void
+    const started = new Promise<void>((resolve) => { entered = resolve })
+    const paused = new Promise<void>((resolve) => { release = resolve })
+    const { service, app, headers } = await setup(true, async (payload) => {
+      count++
+      expect(payload.input).toMatchObject([{ role: 'user', content: expect.stringContaining('Revisión semanal de Tracker') }])
+      entered()
+      await paused
+      return upstreamStream(completed({ type: 'message', content: [{ type: 'output_text', text: 'Revisión terminada' }] }))
+    })
+    const slot = scheduledSlot(now)
+    expect(slot).toBe('2026-12-07')
+    expect(scheduledSlot(new Date('2026-12-07T10:59:59Z'))).toBeUndefined()
+    expect(nextReview(new Date('2026-12-07T10:59:59Z')).toISOString()).toBe('2026-12-07T11:00:00.000Z')
+    const first = service.review(slot)
+    await started
+    try {
+      const response = await app.request('/v1/review/run', { method: 'POST', headers })
+      expect(response.status).toBe(409)
+      expect(await response.json()).toMatchObject({ code: 'upstream' })
+    } finally {
+      release()
+    }
+    await expect(first).resolves.toMatchObject({ message: { content: 'Revisión terminada' } })
+    await expect(service.review(slot)).resolves.toBeUndefined()
+    expect(count).toBe(1)
+    expect(await service.status()).toMatchObject({
+      daily: { used: 1 },
+      weekly_review: { last_run: now.toISOString(), last_status: 'ok' },
+    })
+  })
+})
