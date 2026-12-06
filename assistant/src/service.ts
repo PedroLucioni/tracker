@@ -20,6 +20,10 @@ export async function createService(config: Config, http: typeof fetch = fetch, 
   const oauth = new OpenAIOAuth(http, () => now().getTime())
   const responses = new Responses(http, () => now().getTime())
   const agent = new Agent(config, responses, tools, http)
+  // La revisión semanal corre sin nadie mirando: sin herramientas de borrado, para que
+  // un texto malicioso en notas o resultados de herramientas no pueda eliminar registros.
+  const reviewTools: typeof tools = new Map([...tools].filter(([name]) => !name.startsWith('delete_')))
+  const reviewAgent = new Agent(config, responses, reviewTools, http)
 
   const token = (registration: Registration) => {
     if (!registration.tokens) throw notConnected()
@@ -72,17 +76,17 @@ export async function createService(config: Config, http: typeof fetch = fetch, 
     return status()
   }
 
-  async function run(messages: Message[], emit: (event: AgentEvent) => Promise<void>, signal: AbortSignal) {
+  async function run(messages: Message[], emit: (event: AgentEvent) => Promise<void>, signal: AbortSignal, runner: Agent = agent) {
     const registration = await oauth.session(credentials)
     responses.assertAvailable(token(registration))
     const { model: preferred } = await stateStore.read()
     const model = selectModel(await responses.models(token(registration)), preferred)
     if (!model) throw new AssistantError('upstream', 'Tu cuenta no ofrece modelos para el asistente en este momento.')
-    const prepared = await agent.prepare(messages, signal)
+    const prepared = await runner.prepare(messages, signal)
     signal.throwIfAborted()
     const date = now()
     await stateStore.consume(date)
-    return agent.run({
+    return runner.run({
       prepared, model, now: date, signal, emit,
       accessToken: async () => {
         const current = await oauth.session(credentials)
@@ -106,6 +110,7 @@ export async function createService(config: Config, http: typeof fetch = fetch, 
             [{ role: 'user', content }],
             async () => undefined,
             AbortSignal.timeout(10 * 60_000),
+            reviewAgent,
           )
           if (!response.toolFailed) result = 'ok'
           return response.done
