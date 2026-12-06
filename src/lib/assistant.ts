@@ -241,7 +241,17 @@ async function assistantFetch(path: string, init: RequestInit = {}): Promise<Res
   if (!response.ok) {
     const fallback: AssistantErrorCode = response.status === 401 || response.status === 403 ? 'unauthorized' : response.status === 400 ? 'bad_request' : 'upstream'
     let payload: unknown = null
-    try { payload = await response.json() } catch { /* cuerpo vacío o no JSON */ }
+    try {
+      const text = await response.text()
+      if (response.headers.get('Content-Type')?.startsWith('text/event-stream')) {
+        // /v1/chat responde los errores previos al stream como un evento SSE `error`.
+        const parser = createSseParser((raw) => { if (raw.event === 'error' && payload === null) payload = JSON.parse(raw.data) })
+        parser.push(text)
+        parser.flush()
+      } else {
+        payload = JSON.parse(text)
+      }
+    } catch { /* cuerpo vacío o ilegible */ }
     throw errorFromPayload(payload, fallback)
   }
   return response
@@ -412,11 +422,16 @@ export const PHOTO_ONLY_TEXT = 'Mirá esta foto.'
  * Arma el cuerpo de /v1/chat: últimos 30 mensajes; solo el último (el que se
  * está enviando) lleva las fotos con URL firmada, para no reprocesar imágenes viejas.
  */
-export function buildChatPayload(history: { role: 'user' | 'assistant'; content: string }[], images: ChatImagePayload[]): ChatPayloadMessage[] {
+export function buildChatPayload(
+  history: { role: 'user' | 'assistant'; content: string; images?: readonly unknown[] }[],
+  images: ChatImagePayload[],
+): ChatPayloadMessage[] {
   const window = history.slice(-CHAT_CONTEXT_LIMIT)
   return window.map((message, index) => {
     const isLast = index === window.length - 1
-    const content = isLast && !message.content.trim() && images.length ? PHOTO_ONLY_TEXT : message.content
+    // Un mensaje viejo de solo foto viaja sin la imagen: se manda el texto por defecto en vez de un mensaje vacío.
+    const hadPhotos = isLast ? images.length > 0 : Boolean(message.images?.length)
+    const content = !message.content.trim() && hadPhotos ? PHOTO_ONLY_TEXT : message.content
     return isLast && images.length ? { role: message.role, content, images } : { role: message.role, content }
   })
 }

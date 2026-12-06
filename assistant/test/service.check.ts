@@ -11,6 +11,16 @@ import { completed, fixture, now, registration, upstreamStream } from './fixture
 const schema = JSON.parse(await readFile(new URL('../assets/tracker-openapi.json', import.meta.url), 'utf8'))
 const jpeg = Uint8Array.of(0xff, 0xd8, 0xff, 0xff, 0xd9)
 
+const ownerId = '934b13e3-2896-49af-b7e3-580ad988e622'
+const jwt = (claims: object) =>
+  ['{"alg":"ES256"}', JSON.stringify(claims)].map((part) => Buffer.from(part).toString('base64url')).join('.') + '.c2ln'
+const tokens = {
+  owner: jwt({ sub: ownerId, role: 'authenticated' }),
+  other: jwt({ sub: 'other-user', role: 'authenticated' }),
+  expired: jwt({ sub: ownerId, role: 'authenticated', exp: 1 }),
+  connector: jwt({ sub: ownerId, role: 'authenticated', client_id: 'chatgpt-connector' }),
+}
+
 function events(text: string) {
   return text.trim().split('\n\n').filter((frame) => frame.startsWith('event: '))
     .map((frame) => {
@@ -31,8 +41,10 @@ async function setup(connected = true, openai?: (payload: Record<string, unknown
     if (url.href === `${config.agentUrl}/openapi.json`) return Response.json(schema)
     if (url.href === `${config.supabaseOrigin}/auth/v1/user`) {
       expect(headers.get('apikey')).toBe(config.anonKey)
-      if (headers.get('authorization') === 'Bearer fake.expired.jwt') return Response.json({}, { status: 401 })
-      return Response.json({ id: headers.get('authorization') === 'Bearer fake.owner.jwt' ? config.ownerId : 'other-user' })
+      const bearer = headers.get('authorization')
+      if (bearer === `Bearer ${tokens.expired}`) return Response.json({}, { status: 401 })
+      const owner = bearer === `Bearer ${tokens.owner}` || bearer === `Bearer ${tokens.connector}`
+      return Response.json({ id: owner ? config.ownerId : 'other-user' })
     }
     if (url.href === signedUrl) {
       expect(init?.redirect).toBe('error')
@@ -62,7 +74,7 @@ async function setup(connected = true, openai?: (payload: Record<string, unknown
   const service = await createService(config, http, () => now)
   const app = createApp(config, service, http)
   const headers = {
-    Authorization: 'Bearer fake.owner.jwt',
+    Authorization: `Bearer ${tokens.owner}`,
     Origin: config.allowedOrigin,
     'Content-Type': 'application/json',
   }
@@ -75,7 +87,8 @@ describe('Contrato de Tracker Assistant', () => {
     const { app, config, headers, http } = await setup(false)
     expect(await (await app.request('/health')).json()).toEqual({ ok: true })
     expect((await app.request('/v1/status')).status).toBe(401)
-    for (const invalidToken of ['fake.other.jwt', 'fake.expired.jwt']) {
+    expect(config.ownerId).toBe(ownerId)
+    for (const invalidToken of [tokens.other, tokens.expired, tokens.connector]) {
       const response = await app.request('/v1/status', { headers: { ...headers, Authorization: `Bearer ${invalidToken}` } })
       expect(response.status).toBe(401)
       expect(await response.json()).toMatchObject({ code: 'unauthorized' })
@@ -95,7 +108,7 @@ describe('Contrato de Tracker Assistant', () => {
     const wrongChat = await app.request('/v1/chat', { method: 'POST' })
     expect(wrongChat.status).toBe(401)
     expect(events(await wrongChat.text())).toMatchObject([{ event: 'error', data: { code: 'unauthorized' } }])
-    expect(http.mock.calls.filter(([url]) => String(url).includes('/auth/v1/user'))).toHaveLength(3)
+    expect(http.mock.calls.filter(([url]) => String(url).includes('/auth/v1/user'))).toHaveLength(4)
   })
 
   it('uses visible models, saves settings and validates input before starting a chat', async () => {
@@ -149,7 +162,7 @@ describe('Contrato de Tracker Assistant', () => {
     let round = 0
     const reasoning = { type: 'reasoning', id: 'reasoning-id', encrypted_content: 'opaque', summary: [] }
     const { chat, photoPath, signedUrl } = await setup(true, (request) => {
-      expect(request).toMatchObject({ model: 'test-model', store: false, stream: true })
+      expect(request).toMatchObject({ model: 'test-model', store: false, stream: true, include: ['reasoning.encrypted_content'] })
       for (const field of ['previous_response_id', 'temperature', 'max_output_tokens']) expect(request).not.toHaveProperty(field)
       expect(request.instructions).toContain('Buenos Aires')
       expect(request.tools).toMatchObject([{ type: 'namespace', name: 'tracker' }])
@@ -165,7 +178,12 @@ describe('Contrato de Tracker Assistant', () => {
           { type: 'input_image', image_url: `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}` },
         ],
       })
-      if (round++ === 0) return upstreamStream({ type: 'response.output_item.done', item: toolCall }, completed(reasoning, toolCall))
+      // A reasoning item without encrypted_content cannot be replayed with store:false.
+      const stateless = { type: 'reasoning', id: 'stateless-reasoning', summary: [] }
+      if (round++ === 0) {
+        return upstreamStream({ type: 'response.output_item.done', item: toolCall }, completed(stateless, reasoning, toolCall))
+      }
+      expect(history).not.toContainEqual(stateless)
       expect(history.slice(-3)).toEqual([
         reasoning, toolCall,
         { type: 'function_call_output', call_id: 'call-1', output: JSON.stringify({ id: 'meal-id', photo_path: photoPath }) },

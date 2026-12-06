@@ -217,6 +217,11 @@ describe('assistant client', () => {
       await expect(collect(streamChat({ messages: [] }))).rejects.toBeInstanceOf(AssistantError)
     })
 
+    it('reads the code and message of an `error` event sent with an HTTP error status', async () => {
+      fetchMock.mockResolvedValue(sseResponse(['event: error\ndata: {"code":"bad_request","message":"El pedido supera el tamaño permitido."}\n\n'], { status: 413 }))
+      await expect(collect(streamChat({ messages: [] }))).rejects.toMatchObject({ code: 'bad_request', message: 'El pedido supera el tamaño permitido.' })
+    })
+
     it('can be cancelled with an AbortController', async () => {
       fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
         const encoder = new TextEncoder()
@@ -255,6 +260,16 @@ describe('buildChatPayload', () => {
 
   it('uses a default text for a photo-only message', () => {
     expect(buildChatPayload([{ role: 'user', content: '' }], [{ url: 'https://u', photo_path: 'a.jpg' }])[0].content).toBe('Mirá esta foto.')
+  })
+
+  it('never sends an older photo-only message as empty text', () => {
+    const payload = buildChatPayload([
+      { role: 'user', content: '', images: [{ photo_path: 'u/1.jpg' }] },
+      { role: 'assistant', content: 'Veo una milanesa.' },
+      { role: 'user', content: 'Guardala' },
+    ], [])
+    expect(payload[0]).toEqual({ role: 'user', content: 'Mirá esta foto.' })
+    expect(payload.at(-1)).toEqual({ role: 'user', content: 'Guardala' })
   })
 })
 
