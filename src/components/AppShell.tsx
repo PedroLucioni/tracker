@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { BarChart3, CalendarClock, Dumbbell, Ellipsis, Home, Plus, Settings, UtensilsCrossed } from 'lucide-react'
+import { BarChart3, CalendarClock, Dumbbell, Ellipsis, Home, Plus, Settings, Sparkles, UtensilsCrossed } from 'lucide-react'
 import { motion } from 'motion/react'
 import { navigate, type Route } from '../app/router'
 import './sections.css'
 
-type NavName = 'dashboard' | 'training' | 'meals' | 'history' | 'metrics' | 'settings'
+type NavName = 'dashboard' | 'training' | 'assistant' | 'meals' | 'history' | 'metrics' | 'settings'
 
 const primaryItems = [
   { name: 'dashboard', label: 'Inicio', hash: '#/', icon: Home },
-  { name: 'training', label: 'Entrenamiento', hash: '#/training', icon: Dumbbell },
+  { name: 'training', label: 'Entrenamiento', short: 'Entreno', hash: '#/training', icon: Dumbbell },
+  { name: 'assistant', label: 'Asistente', hash: '#/assistant', icon: Sparkles },
   { name: 'meals', label: 'Comidas', hash: '#/meals', icon: UtensilsCrossed },
 ] as const
 
@@ -25,6 +26,7 @@ function activeName(route: Route): NavName | null {
   switch (route.name) {
     case 'dashboard': return 'dashboard'
     case 'training': case 'training-log': case 'training-plan': return 'training'
+    case 'assistant': return 'assistant'
     case 'meals': case 'meal-log': case 'meal-plan': return 'meals'
     case 'history': return 'history'
     case 'metrics': return 'metrics'
@@ -107,7 +109,12 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
       {showAdd ? <button className="createFab" onClick={() => navigate('#/new')}><Plus size={20} /><span>Nuevo objetivo</span></button> : null}
 
       <nav className="bottomNav" aria-label="Navegación principal" style={{ gridTemplateColumns: `repeat(${primaryItems.length + 1},1fr)` }}>
-        {primaryItems.map(({ name, label, hash, icon: Icon }) => <button key={name} className={`bottomNav__item ${active === name ? 'is-active' : ''}`} aria-current={active === name ? 'page' : undefined} onClick={() => navigate(hash)}><span className="bottomNav__icon"><Icon size={21} />{active === name ? <motion.span layoutId="bottom-indicator" className="bottomNav__indicator" /> : null}</span><span>{label}</span></button>)}
+        {primaryItems.map((item) => {
+          const { name, label, hash, icon: Icon } = item
+          // En la barra de 5 columnas "Entrenamiento" no entra: se muestra abreviado y el nombre accesible sigue completo.
+          const short = 'short' in item ? item.short : null
+          return <button key={name} className={`bottomNav__item ${active === name ? 'is-active' : ''}`} aria-label={short ? label : undefined} aria-current={active === name ? 'page' : undefined} onClick={() => navigate(hash)}><span className="bottomNav__icon"><Icon size={21} />{active === name ? <motion.span layoutId="bottom-indicator" className="bottomNav__indicator" /> : null}</span><span aria-hidden={short ? true : undefined}>{short ?? label}</span></button>
+        })}
         <MoreMenu active={active} />
       </nav>
     </div>

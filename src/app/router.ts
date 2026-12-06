@@ -7,6 +7,7 @@ export type Route =
   | { name: 'metrics' }
   | { name: 'goal-detail'; goalId: string }
   | { name: 'settings' }
+  | { name: 'assistant' }
   | { name: 'training'; week?: string }
   | { name: 'training-log' }
   | { name: 'training-plan'; weekStart: string }
@@ -52,6 +53,7 @@ export function parseHash(hash: string): Route {
   if (historyMatch) return { name: 'history', date: historyMatch[1] }
   if (value === '#/metrics') return { name: 'metrics' }
   if (value === '#/settings') return { name: 'settings' }
+  if (value === '#/assistant') return { name: 'assistant' }
   const section = parseSectionHash(value)
   if (section) return section
   const goalMatch = value.match(/^#\/goal\/(.+)$/)

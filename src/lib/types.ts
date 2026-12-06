@@ -169,3 +169,19 @@ export interface AgentToken extends OwnedRow {
 }
 
 export const MEAL_PHOTOS_BUCKET = 'meal-photos'
+
+// ---------------------------------------------------------------------------
+// Asistente (docs/PLAN.md, Fase 2)
+// ---------------------------------------------------------------------------
+
+export type ChatRole = 'user' | 'assistant'
+
+/** Fila de `chat_messages`. La escribe y lee la app; el servicio del asistente no la toca. */
+export interface ChatMessage extends OwnedRow {
+  role: ChatRole
+  content: string
+  /** Fotos adjuntas: rutas del bucket `meal-photos`. */
+  images: { photo_path: string }[]
+  /** Herramientas que usó el asistente en este turno. */
+  tools: { name: string; summary: string }[]
+}
