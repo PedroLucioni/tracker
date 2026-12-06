@@ -6,6 +6,8 @@ import { listGoals } from '../lib/goals'
 import { decrementCounter, getProgress, incrementCounter, toggleBoolean } from '../lib/logs'
 import type { Goal, Period, Progress } from '../lib/types'
 import { navigate } from '../app/router'
+import { TrainingTodayCard } from '../components/TrainingTodayCard'
+import { MealTodayCard } from '../components/MealTodayCard'
 
 const sections: { period: Period; label: string; caption: string; icon: React.ReactNode }[] = [
   { period: 'daily', label: 'Hoy', caption: 'La cadencia que construís todos los días', icon: <SunMedium size={20} /> },
@@ -94,6 +96,7 @@ export function DashboardScreen() {
     <div className="screen screen--dashboard">
       <ScreenHeader eyebrow="Tu tablero" title={greeting()} description="Un vistazo claro a lo que querés sostener hoy." actions={<Button className="desktopCreate" onClick={() => navigate('#/new')}><Plus size={18} />Nuevo objetivo</Button>} />
       {entries.length ? <section className="progressHero" aria-label="Resumen de progreso"><div><p className="progressHero__label">Progreso activo</p><strong>{done}<span> de {entries.length}</span></strong><p>objetivos cumplidos en su período actual</p></div><div className="progressHero__dial" style={{ '--progress': `${percent * 3.6}deg` } as React.CSSProperties}><span>{percent}%</span></div><CalendarRange className="progressHero__watermark" aria-hidden="true" /></section> : null}
+      <section className="todayCards" aria-label="Entrenamiento y comidas de hoy"><TrainingTodayCard /><MealTodayCard /></section>
       {entries.length === 0 ? <EmptyState icon={<Sprout size={34} />} title="Empezá por un objetivo" description="Definí una acción concreta y Tracker se ocupa de que el progreso quede visible." action={<Button onClick={() => navigate('#/new')}><Plus size={18} />Crear objetivo</Button>} /> : sections.map((section) => {
         const items = entries.filter((entry) => entry.goal.period === section.period)
         if (!items.length) return null

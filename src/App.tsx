@@ -12,6 +12,12 @@ const GoalFormScreen = lazy(() => import('./screens/GoalFormScreen').then(({ Goa
 const HistoryScreen = lazy(() => import('./screens/HistoryScreen').then(({ HistoryScreen }) => ({ default: HistoryScreen })))
 const MetricsScreen = lazy(() => import('./screens/MetricsScreen').then(({ MetricsScreen }) => ({ default: MetricsScreen })))
 const SettingsScreen = lazy(() => import('./screens/SettingsScreen').then(({ SettingsScreen }) => ({ default: SettingsScreen })))
+const TrainingScreen = lazy(() => import('./screens/TrainingScreen').then(({ TrainingScreen }) => ({ default: TrainingScreen })))
+const TrainingLogScreen = lazy(() => import('./screens/TrainingLogScreen').then(({ TrainingLogScreen }) => ({ default: TrainingLogScreen })))
+const TrainingPlanScreen = lazy(() => import('./screens/TrainingPlanScreen').then(({ TrainingPlanScreen }) => ({ default: TrainingPlanScreen })))
+const MealsScreen = lazy(() => import('./screens/MealsScreen').then(({ MealsScreen }) => ({ default: MealsScreen })))
+const MealLogScreen = lazy(() => import('./screens/MealLogScreen').then(({ MealLogScreen }) => ({ default: MealLogScreen })))
+const MealPlanScreen = lazy(() => import('./screens/MealPlanScreen').then(({ MealPlanScreen }) => ({ default: MealPlanScreen })))
 
 function RoutedScreen() {
   const route = useHashRoute()
@@ -20,7 +26,13 @@ function RoutedScreen() {
       : route.name === 'metrics' ? <MetricsScreen />
         : route.name === 'goal-detail' ? <GoalDetailScreen goalId={route.goalId} />
           : route.name === 'settings' ? <SettingsScreen />
-          : <DashboardScreen />
+            : route.name === 'training' ? <TrainingScreen week={route.week} />
+              : route.name === 'training-log' ? <TrainingLogScreen />
+                : route.name === 'training-plan' ? <TrainingPlanScreen weekStart={route.weekStart} />
+                  : route.name === 'meals' ? <MealsScreen date={route.date} />
+                    : route.name === 'meal-log' ? <MealLogScreen />
+                      : route.name === 'meal-plan' ? <MealPlanScreen weekStart={route.weekStart} />
+                        : <DashboardScreen />
   return (
     <AppShell route={route}>
       <Suspense fallback={<LoadingScreen />}>{content}</Suspense>
