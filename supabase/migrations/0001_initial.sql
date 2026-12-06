@@ -1,4 +1,7 @@
--- Ejecutar en el SQL Editor del proyecto Supabase.
+-- 0001_initial.sql — schema original del Tracker (antes supabase/schema.sql).
+-- Ejecutar en el SQL Editor del proyecto Supabase. Es idempotente: si las
+-- tablas ya existen (proyecto actual) no cambia nada salvo recrear policies.
+-- Después correr 0002_auth_and_plans.sql.
 
 create table if not exists goals (
   id uuid primary key default gen_random_uuid(),
@@ -24,20 +27,28 @@ create table if not exists goal_logs (
 alter table goals enable row level security;
 alter table goal_logs enable row level security;
 
+drop policy if exists "goals: select own" on goals;
 create policy "goals: select own" on goals
   for select using (auth.uid() = user_id);
+drop policy if exists "goals: insert own" on goals;
 create policy "goals: insert own" on goals
   for insert with check (auth.uid() = user_id);
+drop policy if exists "goals: update own" on goals;
 create policy "goals: update own" on goals
   for update using (auth.uid() = user_id);
+drop policy if exists "goals: delete own" on goals;
 create policy "goals: delete own" on goals
   for delete using (auth.uid() = user_id);
 
+drop policy if exists "goal_logs: select own" on goal_logs;
 create policy "goal_logs: select own" on goal_logs
   for select using (auth.uid() = user_id);
+drop policy if exists "goal_logs: insert own" on goal_logs;
 create policy "goal_logs: insert own" on goal_logs
   for insert with check (auth.uid() = user_id);
+drop policy if exists "goal_logs: update own" on goal_logs;
 create policy "goal_logs: update own" on goal_logs
   for update using (auth.uid() = user_id);
+drop policy if exists "goal_logs: delete own" on goal_logs;
 create policy "goal_logs: delete own" on goal_logs
   for delete using (auth.uid() = user_id);
