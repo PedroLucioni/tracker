@@ -178,12 +178,15 @@ selector de modo, elegí **Shell**. Si la terminal está inactiva, revisá
 tu cuenta sea Admin u Owner. [Terminal web de Coolify](https://coolify.io/docs/core/infrastructure/servers/web-terminal)
 
 ```sh
-conectar-ia
+conectar-ia preparar-vm
 ```
 
-Seguí las instrucciones de [Vincular el asistente](agent/ASSISTANT.md). Abrí el
-enlace de autorización en tu navegador y completá el flujo que indica la
-terminal. Después volvé a Tracker y revisá el estado en **Asistente**.
+Ese comando muestra el identificador del servidor. La autorización con ChatGPT
+se completa **en tu computadora** (el navegador vuelve a `127.0.0.1`, que es tu
+propia máquina) y la sesión cifrada se pasa al VPS por SSH, como indica la guía
+oficial de OpenAI para servidores propios. Seguí los pasos 1 a 5 de
+[Conectá tu cuenta de ChatGPT](agent/ASSISTANT.md#conectá-tu-cuenta-de-chatgpt).
+Después volvé a Tracker y revisá el estado en **Asistente**.
 
 ## 6. Instalá y actualizá la PWA en el iPhone
 
