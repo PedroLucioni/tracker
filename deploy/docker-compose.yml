@@ -1,0 +1,49 @@
+# Usar el build pack Docker Compose desde Git en Coolify.
+# Base Directory: /deploy. Docker Compose Location: /docker-compose.yml.
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      # Estos valores son públicos y Vite los incorpora al bundle.
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:?}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:?}
+        VITE_ASSISTANT_URL: ${VITE_ASSISTANT_URL:?}
+        VITE_OAUTH_CLIENT_ID: ${VITE_OAUTH_CLIENT_ID:-}
+        VITE_OAUTH_REDIRECT_URL: ${VITE_OAUTH_REDIRECT_URL:-}
+    # Coolify dirige el dominio web al puerto 80 del contenedor.
+    expose:
+      - "80"
+
+  assistant:
+    build:
+      context: ../assistant
+      dockerfile: Dockerfile
+    # Coolify dirige el dominio del asistente al puerto 8787 del contenedor.
+    expose:
+      - "8787"
+    environment:
+      PORT: "8787"
+      DATA_DIR: /data
+      TZ: America/Argentina/Buenos_Aires
+      SUPABASE_URL: ${SUPABASE_URL:?}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?}
+      OWNER_USER_ID: ${OWNER_USER_ID:?}
+      ALLOWED_ORIGIN: ${ALLOWED_ORIGIN:?}
+      TRACKER_AGENT_URL: ${TRACKER_AGENT_URL:?}
+      # Secretos de runtime. Cargalos en Coolify, fuera del repositorio.
+      TRACKER_AGENT_TOKEN: ${TRACKER_AGENT_TOKEN:?}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?}
+    # Conservá este volumen y su clave de cifrado entre despliegues.
+    volumes:
+      - assistant-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  assistant-data:
