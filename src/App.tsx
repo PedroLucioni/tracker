@@ -1,11 +1,14 @@
+import { lazy, Suspense } from 'react'
 import { MotionConfig } from 'motion/react'
 import { AppShell } from './components/AppShell'
-import { DashboardScreen } from './screens/DashboardScreen'
-import { GoalDetailScreen } from './screens/GoalDetailScreen'
-import { GoalFormScreen } from './screens/GoalFormScreen'
-import { HistoryScreen } from './screens/HistoryScreen'
-import { MetricsScreen } from './screens/MetricsScreen'
 import { useHashRoute } from './app/useHashRoute'
+import { LoadingScreen } from './components/ui'
+
+const DashboardScreen = lazy(() => import('./screens/DashboardScreen').then(({ DashboardScreen }) => ({ default: DashboardScreen })))
+const GoalDetailScreen = lazy(() => import('./screens/GoalDetailScreen').then(({ GoalDetailScreen }) => ({ default: GoalDetailScreen })))
+const GoalFormScreen = lazy(() => import('./screens/GoalFormScreen').then(({ GoalFormScreen }) => ({ default: GoalFormScreen })))
+const HistoryScreen = lazy(() => import('./screens/HistoryScreen').then(({ HistoryScreen }) => ({ default: HistoryScreen })))
+const MetricsScreen = lazy(() => import('./screens/MetricsScreen').then(({ MetricsScreen }) => ({ default: MetricsScreen })))
 
 function RoutedScreen() {
   const route = useHashRoute()
@@ -14,7 +17,11 @@ function RoutedScreen() {
       : route.name === 'metrics' ? <MetricsScreen />
         : route.name === 'goal-detail' ? <GoalDetailScreen goalId={route.goalId} />
           : <DashboardScreen />
-  return <AppShell route={route}>{content}</AppShell>
+  return (
+    <AppShell route={route}>
+      <Suspense fallback={<LoadingScreen />}>{content}</Suspense>
+    </AppShell>
+  )
 }
 
 export function App() {
