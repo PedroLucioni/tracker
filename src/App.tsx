@@ -15,6 +15,9 @@ const SettingsScreen = lazy(() => import('./screens/SettingsScreen').then(({ Set
 const TrainingScreen = lazy(() => import('./screens/TrainingScreen').then(({ TrainingScreen }) => ({ default: TrainingScreen })))
 const TrainingLogScreen = lazy(() => import('./screens/TrainingLogScreen').then(({ TrainingLogScreen }) => ({ default: TrainingLogScreen })))
 const TrainingPlanScreen = lazy(() => import('./screens/TrainingPlanScreen').then(({ TrainingPlanScreen }) => ({ default: TrainingPlanScreen })))
+const MealsScreen = lazy(() => import('./screens/MealsScreen').then(({ MealsScreen }) => ({ default: MealsScreen })))
+const MealLogScreen = lazy(() => import('./screens/MealLogScreen').then(({ MealLogScreen }) => ({ default: MealLogScreen })))
+const MealPlanScreen = lazy(() => import('./screens/MealPlanScreen').then(({ MealPlanScreen }) => ({ default: MealPlanScreen })))
 
 function RoutedScreen() {
   const route = useHashRoute()
@@ -26,7 +29,10 @@ function RoutedScreen() {
             : route.name === 'training' ? <TrainingScreen week={route.week} />
               : route.name === 'training-log' ? <TrainingLogScreen />
                 : route.name === 'training-plan' ? <TrainingPlanScreen weekStart={route.weekStart} />
-                  : <DashboardScreen />
+                  : route.name === 'meals' ? <MealsScreen date={route.date} />
+                    : route.name === 'meal-log' ? <MealLogScreen />
+                      : route.name === 'meal-plan' ? <MealPlanScreen weekStart={route.weekStart} />
+                        : <DashboardScreen />
   return (
     <AppShell route={route}>
       <Suspense fallback={<LoadingScreen />}>{content}</Suspense>
