@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { motion } from 'motion/react'
-import { Eye, EyeOff, Flame, LockKeyhole, LogIn } from 'lucide-react'
+import { Eye, EyeOff, LockKeyhole, LogIn } from 'lucide-react'
 import { Button, Field, IconButton, TextInput } from '../components/ui'
 import { useAuth } from '../auth/AuthProvider'
 import '../auth/auth.css'
@@ -29,7 +29,7 @@ export function LoginScreen() {
   return (
     <main className="authScreen">
       <motion.section className="authCard" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .28 }} aria-labelledby="login-title">
-        <div className="authCard__brand"><span className="brand__mark"><Flame size={22} aria-hidden="true" /></span><span><strong>Tracker</strong><small>rituales personales</small></span></div>
+        <div className="authCard__brand"><img className="brand__mark" src="/icons/icon.svg" alt="" width={42} height={42} /><span><strong>Tracker</strong><small>rituales personales</small></span></div>
         <header className="authCard__header">
           <p className="eyebrow">Acceso privado</p>
           <h1 id="login-title">Entrá a tu tracker</h1>
