@@ -1,0 +1,4 @@
+project_id = "tracker"
+
+[functions.tracker-agent]
+verify_jwt = false
