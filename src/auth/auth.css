@@ -1,0 +1,47 @@
+/* Estilos de login y ajustes de cuenta. Usa los tokens de src/app.css. */
+
+.authScreen { display: grid; place-items: center; min-height: 100svh; padding: max(24px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom)); background: radial-gradient(120% 70% at 50% -10%, rgba(255,120,73,.12), transparent 60%), var(--canvas); }
+.authCard { display: grid; gap: 24px; width: min(100%, 440px); padding: 30px; border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-high); }
+.authCard__brand { display: flex; align-items: center; gap: 12px; }
+.authCard__brand strong { display: block; font: 800 1.1rem/1.1 'Manrope', sans-serif; } .authCard__brand small { color: var(--text-muted); font-size: .72rem; }
+.authCard__header h1 { margin: 6px 0 8px; font: 800 2rem/1.05 'Manrope', sans-serif; letter-spacing: -.05em; }
+.authCard__header p:last-child { margin: 0; color: var(--text-secondary); line-height: 1.55; font-size: .94rem; }
+.authCard .formError { margin: 0; }
+.authForm { display: grid; gap: 18px; }
+.authForm__submit { width: 100%; min-height: 50px; }
+.authCard__footnote { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--text-muted); font-size: .76rem; }
+.passwordInput { position: relative; display: block; }
+.passwordInput .input { padding-right: 54px; }
+.passwordInput__toggle { position: absolute; top: 3px; right: 3px; }
+
+.settingsStack { display: grid; gap: 16px; max-width: 760px; }
+.settingsCard { display: grid; gap: 18px; padding: 24px; border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-low); }
+.settingsCard__header { display: flex; align-items: flex-start; gap: 13px; }
+.settingsCard__header h2 { margin: 0; font: 800 1.05rem 'Manrope', sans-serif; }
+.settingsCard__header p { margin: 4px 0 0; color: var(--text-muted); font-size: .84rem; line-height: 1.5; }
+.settingsCard__row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.settingsCard__row strong { overflow-wrap: anywhere; }
+.tokenForm { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+.tokenReveal { display: grid; gap: 12px; padding: 18px; border: 1px solid rgba(104,211,145,.3); border-radius: var(--radius-lg); background: linear-gradient(120deg, var(--success-soft), transparent 70%), var(--surface-sunken); }
+.tokenReveal strong { color: var(--success); }
+.tokenReveal p { margin: 0; color: var(--text-secondary); font-size: .84rem; line-height: 1.5; }
+.tokenReveal code { display: block; padding: 12px 14px; overflow-wrap: anywhere; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--canvas); color: var(--text-primary); font: 600 .86rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: all; }
+.tokenReveal__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tokenList { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.tokenItem { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-sunken); }
+.tokenItem.is-revoked { opacity: .6; }
+.tokenItem__main { min-width: 0; }
+.tokenItem__main strong { display: block; overflow-wrap: anywhere; }
+.tokenItem__main small { display: block; margin-top: 3px; color: var(--text-muted); font-size: .75rem; }
+.tokenBadge { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 99px; background: var(--success-soft); color: var(--success); font-size: .68rem; font-weight: 800; vertical-align: middle; }
+.tokenBadge--revoked { background: var(--danger-soft); color: var(--danger); }
+.settingsEmpty { margin: 0; color: var(--text-muted); font-size: .86rem; }
+
+@media (max-width: 699px) {
+  .authCard { padding: 22px; border-radius: 22px; }
+  .settingsCard { padding: 20px; border-radius: 20px; }
+  .settingsCard__row, .tokenItem { align-items: stretch; flex-direction: column; }
+  .settingsCard__row .button, .tokenItem .button { width: 100%; }
+  .tokenForm { grid-template-columns: 1fr; }
+  .tokenForm .button { width: 100%; }
+}
