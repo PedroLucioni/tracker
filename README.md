@@ -16,7 +16,8 @@ gráficos de progreso. PWA instalable desde el iPhone.
 3. En el SQL Editor de Supabase corré, en orden, las migraciones de
    `supabase/migrations/`:
    - `0001_initial.sql` — tablas `goals` y `goal_logs` (idempotente; si ya
-     las tenías no cambia nada).
+     las tenías no las toca, pero **reactiva RLS**: hasta correr `0002` las
+     filas sin dueño dejan de verse, así que corré las dos seguidas).
    - `0002_auth_and_plans.sql` — asigna las filas existentes sin dueño a tu
      usuario, vuelve a poner `user_id not null`, reactiva RLS y crea las
      tablas de planes de entrenamiento/comidas, revisiones semanales, tokens
@@ -24,7 +25,10 @@ gráficos de progreso. PWA instalable desde el iPhone.
      Si hay más de un usuario en `auth.users`, editá `v_owner_email` al
      principio del script con tu email; si no hay ninguno, falla con un
      mensaje: creá el usuario (paso 2) y volvé a correrlo.
-   - Las siguientes (`0003_…`) en orden, cuando existan.
+   - `0003_weekly_review.sql` — funciones del agente de ChatGPT, bloqueo de
+     tokens OAuth en el acceso directo y revisión semanal automática con
+     `pg_cron` (domingo 23:00 de Buenos Aires). Ver `docs/agent/SETUP.md`.
+   - Las siguientes (`0004_…`) en orden, cuando existan.
 
    `supabase/disable_auth_temporal.sql` es **obsoleto**: no lo vuelvas a
    correr.

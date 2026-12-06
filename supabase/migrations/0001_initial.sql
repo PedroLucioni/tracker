@@ -1,7 +1,8 @@
 -- 0001_initial.sql — schema original del Tracker (antes supabase/schema.sql).
 -- Ejecutar en el SQL Editor del proyecto Supabase. Es idempotente: si las
--- tablas ya existen (proyecto actual) no cambia nada salvo recrear policies.
--- Después correr 0002_auth_and_plans.sql.
+-- tablas ya existen (proyecto actual) no las toca, pero recrea las policies y
+-- REACTIVA RLS: las filas con user_id nulo dejan de verse hasta correr
+-- 0002_auth_and_plans.sql, que las asigna a tu usuario. Correr las dos seguidas.
 
 create table if not exists goals (
   id uuid primary key default gen_random_uuid(),

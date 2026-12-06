@@ -45,7 +45,8 @@ ChatGPT ofrece OAuth, sin autenticación y modo mixto para MCP. Su cliente de MC
    set search_path = ''
    as $$
    begin
-     if event->>'client_id' = '<oauth-client-id>' then
+     -- Según la versión de Supabase Auth, client_id llega arriba o dentro de claims.
+     if coalesce(event->>'client_id', event->'claims'->>'client_id') = '<oauth-client-id>' then
        return jsonb_set(event, '{claims,aud}',
          to_jsonb('https://<project-ref>.supabase.co/functions/v1/tracker-agent/mcp'::text));
      end if;
