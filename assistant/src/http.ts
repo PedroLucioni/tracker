@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { chatInput } from './chat-input.js'
 import type { Config } from './config.js'
 import { AssistantError, errorBody, invalid, publicError } from './errors.js'
+import { object } from './io.js'
 import type { Service } from './service.js'
 
 const settings = z.strictObject({ model: z.string().min(1).max(200).optional(), daily_cap: z.int().positive().optional() })
@@ -33,6 +34,16 @@ export async function requireOwner(
   }
   const user = await response.json()
   if (user?.id !== config.ownerId || user?.is_anonymous === true) throw authorizationError()
+  // Supabase Auth already verified the signature and expiry. Tokens issued to OAuth clients (the ChatGPT
+  // connector) also belong to the owner, but carry client_id and must not unlock the full assistant.
+  let claims: Record<string, unknown> | undefined
+  try {
+    claims = object(JSON.parse(Buffer.from(bearer[1].split('.')[1], 'base64url').toString('utf8')))
+  } catch {
+    claims = undefined
+  }
+  if (!claims || claims.sub !== config.ownerId || claims.role !== 'authenticated' ||
+      (claims.client_id !== undefined && claims.client_id !== null)) throw authorizationError()
 }
 
 export function createApp(config: Config, service: Service, http: typeof fetch = fetch) {
