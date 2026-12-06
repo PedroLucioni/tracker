@@ -62,7 +62,8 @@ export class Agent {
       const accessToken = await options.accessToken()
       signal.throwIfAborted()
       for await (const event of this.responses.stream(accessToken, {
-        model, instructions, input, tools, store: false, stream: true,
+        // store:false only returns reusable reasoning when its encrypted content is requested.
+        model, instructions, input, tools, store: false, stream: true, include: ['reasoning.encrypted_content'],
       }, signal)) {
         if (event.type === 'response.output_text.delta' || event.type === 'response.refusal.delta') {
           if (typeof event.delta !== 'string') continue
@@ -90,7 +91,8 @@ export class Agent {
       }
 
       // With store:false the next request needs the exact output items in order, including reasoning.
-      input.push(...output)
+      // A reasoning item without encrypted_content refers to server state that store:false never kept.
+      input.push(...output.filter((item) => item.type !== 'reasoning' || typeof item.encrypted_content === 'string'))
       for (const call of calls) {
         if (seenCalls.has(call.call_id)) throw new AssistantError('upstream', 'ChatGPT repitió una operación. Revisá Tracker antes de reintentar.')
         seenCalls.add(call.call_id)

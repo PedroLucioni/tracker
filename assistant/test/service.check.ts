@@ -149,7 +149,7 @@ describe('Contrato de Tracker Assistant', () => {
     let round = 0
     const reasoning = { type: 'reasoning', id: 'reasoning-id', encrypted_content: 'opaque', summary: [] }
     const { chat, photoPath, signedUrl } = await setup(true, (request) => {
-      expect(request).toMatchObject({ model: 'test-model', store: false, stream: true })
+      expect(request).toMatchObject({ model: 'test-model', store: false, stream: true, include: ['reasoning.encrypted_content'] })
       for (const field of ['previous_response_id', 'temperature', 'max_output_tokens']) expect(request).not.toHaveProperty(field)
       expect(request.instructions).toContain('Buenos Aires')
       expect(request.tools).toMatchObject([{ type: 'namespace', name: 'tracker' }])
@@ -165,7 +165,12 @@ describe('Contrato de Tracker Assistant', () => {
           { type: 'input_image', image_url: `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}` },
         ],
       })
-      if (round++ === 0) return upstreamStream({ type: 'response.output_item.done', item: toolCall }, completed(reasoning, toolCall))
+      // A reasoning item without encrypted_content cannot be replayed with store:false.
+      const stateless = { type: 'reasoning', id: 'stateless-reasoning', summary: [] }
+      if (round++ === 0) {
+        return upstreamStream({ type: 'response.output_item.done', item: toolCall }, completed(stateless, reasoning, toolCall))
+      }
+      expect(history).not.toContainEqual(stateless)
       expect(history.slice(-3)).toEqual([
         reasoning, toolCall,
         { type: 'function_call_output', call_id: 'call-1', output: JSON.stringify({ id: 'meal-id', photo_path: photoPath }) },
