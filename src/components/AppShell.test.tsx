@@ -19,10 +19,10 @@ describe('AppShell without account authentication', () => {
 describe('AppShell navigation with Entrenamiento and Comidas', () => {
   afterEach(() => { cleanup(); window.location.hash = '' })
 
-  it('shows the six sections in the side rail', () => {
+  it('shows the seven sections in the side rail', () => {
     render(<AppShell route={{ name: 'dashboard' }}><p>Contenido</p></AppShell>)
     const side = within(screen.getAllByRole('navigation', { name: 'Navegación principal' })[0])
-    for (const label of ['Inicio', 'Entrenamiento', 'Comidas', 'Historial', 'Métricas', 'Ajustes']) {
+    for (const label of ['Inicio', 'Entrenamiento', 'Asistente', 'Comidas', 'Historial', 'Métricas', 'Ajustes']) {
       expect(side.getByRole('button', { name: label })).toBeInTheDocument()
     }
   })
@@ -31,7 +31,8 @@ describe('AppShell navigation with Entrenamiento and Comidas', () => {
     const user = userEvent.setup()
     render(<AppShell route={{ name: 'dashboard' }}><p>Contenido</p></AppShell>)
     const bottom = within(screen.getAllByRole('navigation', { name: 'Navegación principal' })[1])
-    expect(bottom.getAllByRole('button')).toHaveLength(4)
+    expect(bottom.getAllByRole('button')).toHaveLength(5)
+    expect(bottom.getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['Inicio', 'Entrenamiento', 'Asistente', 'Comidas', 'Más'])
     expect(bottom.queryByRole('button', { name: 'Historial' })).not.toBeInTheDocument()
 
     await user.click(bottom.getByRole('button', { name: 'Más' }))
@@ -53,6 +54,7 @@ describe('AppShell navigation with Entrenamiento and Comidas', () => {
   it.each([
     [{ name: 'training-log' } as const, 'Entrenamiento'],
     [{ name: 'meal-plan', weekStart: '2026-12-07' } as const, 'Comidas'],
+    [{ name: 'assistant' } as const, 'Asistente'],
   ])('marks the parent section active on %j', (route, label) => {
     render(<AppShell route={route}><p>Contenido</p></AppShell>)
     for (const button of screen.getAllByRole('button', { name: label })) expect(button).toHaveAttribute('aria-current', 'page')
@@ -61,5 +63,26 @@ describe('AppShell navigation with Entrenamiento and Comidas', () => {
   it('highlights "Más" when a grouped section is open', () => {
     render(<AppShell route={{ name: 'settings' }}><p>Contenido</p></AppShell>)
     expect(screen.getByRole('button', { name: 'Más' }).className).toContain('is-active')
+  })
+})
+
+describe('AppShell Asistente item', () => {
+  afterEach(() => { cleanup(); window.location.hash = '' })
+
+  it('navigates to the assistant from the bottom bar and the side rail', async () => {
+    const user = userEvent.setup()
+    render(<AppShell route={{ name: 'dashboard' }}><p>Contenido</p></AppShell>)
+    const [side, bottom] = screen.getAllByRole('navigation', { name: 'Navegación principal' })
+    await user.click(within(bottom).getByRole('button', { name: 'Asistente' }))
+    expect(window.location.hash).toBe('#/assistant')
+    window.location.hash = ''
+    await user.click(within(side).getByRole('button', { name: 'Asistente' }))
+    expect(window.location.hash).toBe('#/assistant')
+  })
+
+  it('keeps the full "Entrenamiento" name for assistive tech while showing the short label in the bottom bar', () => {
+    render(<AppShell route={{ name: 'dashboard' }}><p>Contenido</p></AppShell>)
+    const bottom = within(screen.getAllByRole('navigation', { name: 'Navegación principal' })[1])
+    expect(bottom.getByRole('button', { name: 'Entrenamiento' })).toHaveTextContent('Entreno')
   })
 })

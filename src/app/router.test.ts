@@ -11,6 +11,7 @@ describe('parseHash', () => {
     ['#/metrics', { name: 'metrics' }],
     ['#/goal/abc-123', { name: 'goal-detail', goalId: 'abc-123' }],
     ['#/settings', { name: 'settings' }],
+    ['#/assistant', { name: 'assistant' }],
   ])('maps %s to the existing route contract', (hash, expected) => {
     expect(parseHash(hash)).toEqual(expected)
   })
