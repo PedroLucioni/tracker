@@ -127,3 +127,22 @@ button, input, select { font: inherit; } button, a { -webkit-tap-highlight-color
 @media (max-width:410px) { .screen { padding-inline: 15px; } .goalCard { gap: 10px; padding-inline: 15px; } .counterControl { grid-template-columns: 38px minmax(28px,auto) 38px; } .counterControl button { width: 38px; } .progressHero { align-items: flex-start; } .progressHero__dial { width: 72px; height: 72px; } .progressHero__dial span { font-size: 1rem; } }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior: auto !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; } }
 @media (forced-colors:active) { .goalProgress__fill,.legendDot,.progressHero__dial { forced-color-adjust: none; } .goalCard,.chartCard,.formCard,.bottomNav { border: 1px solid CanvasText; } }
+
+.fatalError {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 24px;
+}
+.fatalError__card {
+  width: min(100%, 620px);
+  padding: clamp(20px, 5vw, 36px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-low);
+  overflow-wrap: anywhere;
+}
+.fatalError__card h1 { margin: 0; font-size: 1.4rem; }
+.fatalError__card p { color: var(--text-secondary); }
+.fatalError__actions, .updatePrompt { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

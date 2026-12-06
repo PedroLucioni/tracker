@@ -22,8 +22,8 @@ vi.mock('./supabaseClient', () => ({
 describe('App access', () => {
   beforeEach(() => { window.location.hash = '#/' })
 
-  it('opens the tracker directly without requiring a configured account', () => {
+  it('opens the tracker directly without requiring a configured account', async () => {
     render(<App />)
-    expect(screen.getByRole('heading', { name: 'Panel de objetivos' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Panel de objetivos' })).toBeInTheDocument()
   })
 })

@@ -4,10 +4,26 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   server: { host: true },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'chart', test: /[\\/]node_modules[\\/](?:chart\.js|@kurkle[\\/]color)[\\/]/ },
+            { name: 'supabase', test: /[\\/]node_modules[\\/]@supabase[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
+      workbox: {
+        cleanupOutdatedCaches: true,
+        navigateFallback: 'index.html',
+      },
       manifest: {
         name: 'Tracker',
         short_name: 'Tracker',
