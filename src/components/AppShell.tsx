@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { BarChart3, CalendarClock, Flame, Home, Plus, Settings } from 'lucide-react'
+import { BarChart3, CalendarClock, Home, Plus, Settings } from 'lucide-react'
 import { motion } from 'motion/react'
 import { navigate, type Route } from '../app/router'
 
@@ -24,7 +24,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   return (
     <div className="appShell">
       <aside className="sideRail">
-        <button className="brand" onClick={() => navigate('#/')} aria-label="Ir al inicio"><span className="brand__mark"><Flame size={22} /></span><span><strong>Tracker</strong><small>rituales personales</small></span></button>
+        <button className="brand" onClick={() => navigate('#/')} aria-label="Ir al inicio"><img className="brand__mark" src="/icons/icon.svg" alt="" width={42} height={42} /><span><strong>Tracker</strong><small>rituales personales</small></span></button>
         <nav className="sideNav" aria-label="Navegación principal">
           {navItems.map(({ name, label, hash, icon: Icon }) => <button key={name} className={`navItem ${active === name ? 'is-active' : ''}`} onClick={() => navigate(hash)}><Icon size={20} /><span>{label}</span>{active === name ? <motion.span layoutId="nav-indicator" className="navItem__indicator" /> : null}</button>)}
         </nav>
