@@ -1,15 +1,18 @@
-const config = (name) => document.querySelector(`meta[name="tracker-${name}"]`).content
-const auth = `${config('project')}/auth/v1`
-const apiKey = config('publishable-key')
-const clientId = config('oauth-client')
-const callback = config('oauth-redirect')
-const authorizationId = new URL(location.href).searchParams.get('authorization_id')
-const form = document.querySelector('#login')
-const consent = document.querySelector('#consent')
-const notice = document.querySelector('#notice')
-let accessToken
+import './oauth.css'
 
-function redirect(destination) {
+const env = import.meta.env
+const projectUrl = (env.VITE_SUPABASE_URL ?? '').replace(/\/+$/, '')
+const auth = `${projectUrl}/auth/v1`
+const apiKey: string = env.VITE_SUPABASE_ANON_KEY ?? ''
+const clientId: string = env.VITE_OAUTH_CLIENT_ID ?? ''
+const callback: string = env.VITE_OAUTH_REDIRECT_URL ?? ''
+const authorizationId = new URL(location.href).searchParams.get('authorization_id')
+const form = document.querySelector<HTMLFormElement>('#login')!
+const consent = document.querySelector<HTMLElement>('#consent')!
+const notice = document.querySelector<HTMLElement>('#notice')!
+let accessToken: string | undefined
+
+function redirect(destination: string) {
   const url = new URL(destination)
   if (url.username || url.password || url.protocol !== 'https:' || url.origin + url.pathname !== callback) {
     throw new Error('La URL de retorno de ChatGPT no coincide con la configuración.')
@@ -17,18 +20,20 @@ function redirect(destination) {
   location.replace(url.href)
 }
 
-async function authRequest(path, method = 'GET', body) {
-  const headers = { apikey: apiKey }
+async function authRequest(path: string, method = 'GET', body?: unknown) {
+  const headers: Record<string, string> = { apikey: apiKey }
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
   if (body) headers['Content-Type'] = 'application/json'
   const response = await fetch(`${auth}${path}`, {
-    method, headers, body: body && JSON.stringify(body), redirect: 'error', cache: 'no-store',
+    method, headers, body: body ? JSON.stringify(body) : undefined, redirect: 'error', cache: 'no-store',
   })
   if (!response.ok) throw new Error('Supabase no pudo validar la solicitud. Volvé a iniciar la conexión desde ChatGPT.')
   return await response.json()
 }
 
-if (window.top !== window.self) {
+if (!projectUrl || !apiKey || !clientId || !callback) {
+  notice.textContent = 'Falta configurar la conexión con ChatGPT (VITE_OAUTH_CLIENT_ID / VITE_OAUTH_REDIRECT_URL) en este deploy.'
+} else if (window.top !== window.self) {
   notice.textContent = 'Abrí la autorización de Tracker en una pestaña propia.'
 } else if (!authorizationId || !/^[a-f0-9-]{36}$/i.test(authorizationId)) {
   notice.textContent = 'Iniciá la conexión desde el plugin de Tracker en ChatGPT.'
@@ -39,7 +44,7 @@ if (window.top !== window.self) {
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault()
-  const button = form.querySelector('button')
+  const button = form.querySelector('button')!
   button.disabled = true
   const fields = new FormData(form)
   try {
@@ -65,7 +70,7 @@ form.addEventListener('submit', async (event) => {
 })
 
 for (const action of ['approve', 'deny']) {
-  document.getElementById(action).addEventListener('click', async () => {
+  document.getElementById(action)!.addEventListener('click', async () => {
     consent.hidden = true
     try {
       const result = await authRequest(`/oauth/authorizations/${authorizationId}/consent`, 'POST', { action })

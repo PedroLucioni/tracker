@@ -6,6 +6,8 @@ export default defineConfig({
   server: { host: true },
   build: {
     rolldownOptions: {
+      // tracker-oauth.html: pantalla de consentimiento OAuth para el conector MCP de ChatGPT.
+      input: { main: 'index.html', oauth: 'tracker-oauth.html' },
       output: {
         codeSplitting: {
           groups: [
@@ -23,6 +25,7 @@ export default defineConfig({
       workbox: {
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/tracker-oauth/],
       },
       manifest: {
         name: 'Tracker',
