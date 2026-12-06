@@ -66,3 +66,65 @@ Semana: lunes a domingo, zona `America/Argentina/Buenos_Aires`; `week_start` = f
 3. Crear el GPT personalizado / la app en modo desarrollador en ChatGPT y pegar el token.
 4. Crear la tarea programada semanal en ChatGPT.
 5. Deployar la app con HTTPS (Vercel/Netlify) para instalarla en el celular.
+
+---
+
+# Fase 2 (2026-12-06): Asistente dentro de la app con la suscripción de ChatGPT
+
+## Contexto
+
+- Migraciones 0001–0003 aplicadas en el Supabase real (RLS activo, 9 tablas nuevas, bucket privado, job semanal). Login funcionando.
+- OpenAI ofrece **Sign in with ChatGPT con uso del plan** (preview, sept. 2026) para apps open source / locales / VMs propias: OAuth con PKCE, redirect loopback `http://127.0.0.1:1455/...`, client dinámico (`dynamic_agent_client` → `oaiapp_...`), scopes `openid profile email offline_access resource.invoke chatgpt.tokens.use.direct`, resource `https://api.openai.com/v1`. Inferencia por `POST https://api.openai.com/v1/responses` con `store:false`, `stream:true`, sin `previous_response_id`, sin `temperature`/`max_output_tokens`/etc., con function calling e imágenes. Docs: https://developers.openai.com/siwc/token-sharing-open-source (+ `/sign-in`, `/models-and-inference`, `/preview-limitations`, `/self-hosted-vms`).
+- El repo pasa a público (open source, licencia MIT). Todo se deploya en el VPS Hostinger del usuario con **Coolify**: la web (estática) y el servicio del agente. Supabase sigue en supabase.com (DB, Auth, Storage, Edge Function `tracker-agent`).
+
+## Arquitectura
+
+```
+App (PWA, Coolify)  ──Bearer <Supabase access token>──►  tracker-assistant (Node, Coolify, VPS)
+   │  lee/escribe chat_messages (RLS)                        │  tokens SIWC en volumen persistente
+   │  sube fotos a meal-photos                               ├─► api.openai.com/v1/responses (plan de ChatGPT)
+   ▼                                                         └─► Edge Function tracker-agent (REST, Bearer trk_...)
+Supabase                                                          = herramientas que leen/escriben todo
+```
+
+- El servicio del agente es **sin estado de conversación**: la app manda el historial reciente en cada pedido (la preview de OpenAI exige reenviarlo igual).
+- Las herramientas NO se reimplementan: el agente llama a la Edge Function `tracker-agent` (REST de la tarea E) con un token `trk_` generado en Ajustes y guardado como secreto del servicio. Así RLS/alcance por usuario y revocación ya existen.
+- Revisión semanal con IA: el propio servicio corre un cron (lunes 08:00 America/Argentina/Buenos_Aires) con `docs/agent/WEEKLY_TASK_PROMPT.md` usando las mismas herramientas. Reemplaza a la tarea programada de ChatGPT (que queda como alternativa).
+
+## Contrato HTTP del servicio `tracker-assistant`
+
+Base: `VITE_ASSISTANT_URL` (ej. `https://asistente.<dominio>`). CORS: solo el origen de la app (`ALLOWED_ORIGIN`). Auth en todos los endpoints `/v1/*`: `Authorization: Bearer <access_token de Supabase del usuario logueado>`; el servicio lo valida contra Supabase Auth (JWKS / `auth.getUser`) y exige `sub == OWNER_USER_ID`.
+
+- `GET /health` → `200 {"ok":true}` (sin auth, para Coolify).
+- `GET /v1/status` → `{ connected: boolean, account?: { email?: string, plan?: string }, model: string|null, models: string[], daily: { used: number, cap: number }, weekly_review: { next_run: string, last_run?: string, last_status?: "ok"|"error" } }`
+- `PUT /v1/settings` body `{ model?: string, daily_cap?: number }` → igual que status. Persistido en el volumen.
+- `POST /v1/chat` body:
+  ```json
+  { "messages": [ { "role": "user"|"assistant", "content": "texto",
+                    "images": [ { "url": "<signed URL de meal-photos, 10 min>", "photo_path": "<user_id>/<uuid>.jpg" } ] } ],
+    "client_time": "2026-12-06T13:05:00-03:00" }
+  ```
+  Últimos ≤ 30 mensajes; el último es del usuario. Respuesta `text/event-stream`, eventos:
+  - `event: delta` `data: {"text":"..."}`
+  - `event: tool` `data: {"id":"...","name":"log_meal","status":"start"|"done"|"error","summary":"Registré: milanesa con ensalada (780 kcal)"}`
+  - `event: done` `data: {"message":{"role":"assistant","content":"texto final"},"tools":[{"name":"...","summary":"..."}]}`
+  - `event: error` `data: {"code":"not_connected"|"daily_cap"|"plan_quota"|"unauthorized"|"upstream"|"bad_request","message":"texto en español"}`
+- `POST /v1/review/run` → dispara la revisión semanal ahora (misma salida que `done`/`error` en JSON).
+
+Conexión con ChatGPT (una sola vez, en la consola del VPS / terminal de Coolify): `conectar-ia` imprime el link de autorización, el usuario autoriza, pega la URL `http://127.0.0.1:1455/...` a la que fue redirigido, y el servicio guarda tokens cifrados (`TOKEN_ENCRYPTION_KEY`) en `/data`. `desconectar-ia` los borra. Si existe un método oficial mejor para VMs propias (ver `/self-hosted-vms`), se usa ese.
+
+## Tabla nueva: `chat_messages` (migración `0004_assistant.sql`)
+
+`id uuid pk default gen_random_uuid()`, `user_id uuid not null default auth.uid() references auth.users(id) on delete cascade`, `role text not null check (role in ('user','assistant'))`, `content text not null default ''`, `images jsonb not null default '[]'` (array de `{photo_path}`), `tools jsonb not null default '[]'` (array de `{name, summary}`), `created_at timestamptz not null default now()`. RLS own rows (select/insert/delete; sin update). Índice `(user_id, created_at desc)`. La escribe y lee la **app**; el servicio no la toca.
+
+## Cambio en la Edge Function `tracker-agent`
+
+`log_meal` acepta además `photo_path` (string) para una foto ya subida por la app: validar que empiece con `<userId>/`, termine en `.jpg`, y exista en el bucket; no borrarla si falla el insert (la dueña es la app).
+
+## Tareas fase 2
+
+| # | Tarea | Modelo | Archivos dueños |
+|---|---|---|---|
+| F | Servicio `tracker-assistant` (SIWC, loop de Responses + function calling vía Edge Function, cron semanal, `conectar-ia`, Dockerfile) + cambio `photo_path` en la Edge Function | Codex GPT-6.2 Sol (high) | `assistant/**`, `supabase/functions/tracker-agent/**`, `docs/agent/ASSISTANT.md` |
+| G | Pantalla Asistente en la app (chat, fotos, streaming, historial en `chat_messages`, estado/ajustes del asistente) + migración 0004 | Claude Sonnet 5.5 (high) | `supabase/migrations/0004_assistant.sql`, `src/lib/assistant*.ts`, `src/screens/Assistant*.tsx`, `src/components/Assistant*.tsx`, cambios acotados en router/App/AppShell/SettingsScreen/types |
+| H | Deploy con Coolify: Dockerfile de la web (estática + headers), guía completa de Coolify para web + asistente, variables, dominios/HTTPS, Supabase (Site URL, redirect, Edge Function deploy) | Codex GPT-6.2 Sol (medium) | `Dockerfile`, `.dockerignore`, `deploy/**`, `docs/DEPLOY.md`, README (sección deploy) |
