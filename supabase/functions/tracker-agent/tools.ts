@@ -73,6 +73,9 @@ const mealInput = z.strictObject({
     .describe('Fecha y hora ISO 8601 con offset, p. ej. 2026-12-05T13:00:00-03:00. Por defecto ahora.'),
   ...macros,
   notes,
+  photo_path: z.string().regex(/^[a-f0-9-]{36}\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.jpg$/i).max(77)
+    .optional()
+    .describe('Ruta de un JPEG ya subido al bucket meal-photos, en formato {user_id}/{uuid}.jpg.'),
   openaiFileIdRefs: z.array(z.strictObject({
     name: z.string().max(300),
     id: z.string().max(300),
@@ -336,13 +339,24 @@ export const tools = {
     'Registra una comida, sus macros estimados y una foto JPEG opcional adjunta.',
     'POST',
     mealInput,
-    async (ctx, { openaiFileIdRefs, ...meal }) => {
+    async (ctx, { openaiFileIdRefs, photo_path: existingPhoto, ...meal }) => {
+      if (existingPhoto) {
+        if (
+          openaiFileIdRefs || !existingPhoto.startsWith(`${ctx.userId}/`) || !existingPhoto.endsWith('.jpg')
+        ) {
+          throw new AgentError(400, 'invalid_photo_path', 'Usá una sola foto JPEG de tu carpeta de Tracker.')
+        }
+        const { data: exists } = await ctx.db.storage.from('meal-photos').exists(existingPhoto)
+        if (!exists) {
+          throw new AgentError(422, 'photo_unavailable', 'La foto ya no está en Tracker. Volvé a adjuntarla.')
+        }
+      }
       const id = crypto.randomUUID()
-      const photo_path = openaiFileIdRefs ? `${ctx.userId}/${id}.jpg` : null
-      if (openaiFileIdRefs && photo_path) {
+      const uploadedPhoto = openaiFileIdRefs ? `${ctx.userId}/${id}.jpg` : null
+      if (openaiFileIdRefs && uploadedPhoto) {
         const bytes = await downloadPhoto(openaiFileIdRefs[0].download_link, ctx.fetchPhoto)
         checked(
-          await ctx.db.storage.from('meal-photos').upload(photo_path, bytes, {
+          await ctx.db.storage.from('meal-photos').upload(uploadedPhoto, bytes, {
             contentType: 'image/jpeg',
             upsert: false,
           }),
@@ -354,12 +368,12 @@ export const tools = {
         id,
         eaten_at,
         user_id: ctx.userId,
-        photo_path,
+        photo_path: existingPhoto ?? uploadedPhoto,
         source: 'agent',
       }).select('id,eaten_at,photo_path').single()
       // Only remove on a definite DB rejection; a lost HTTP response can follow a successful insert.
-      if (photo_path && result.error?.code && /^[0-9A-Z]{5}$/.test(result.error.code)) {
-        await removePhoto(ctx, photo_path)
+      if (uploadedPhoto && result.error?.code && /^[0-9A-Z]{5}$/.test(result.error.code)) {
+        await removePhoto(ctx, uploadedPhoto)
       }
       return checked(result)
     },

@@ -188,7 +188,52 @@ Deno.test('meal photo accepts an Actions reference only from the file origin and
   strictEqual(fetches, 1)
 })
 
-Deno.test('OpenAPI covers every tool and advertises Actions file IDs and confirmation', () => {
+Deno.test('meal links an existing JPEG from its owner and keeps it if insert fails', async () => {
+  const photo = `${user}/${entry}.jpg`
+  const visited: string[] = []
+  let exists = true
+  let rejectInsert = false
+  const ctx = {
+    db: mockDb(async (url, request) => {
+      visited.push(`${request.method} ${url.pathname}`)
+      if (url.pathname === `/storage/v1/object/info/meal-photos/${photo}`) {
+        return exists
+          ? Response.json({ name: photo, metadata: { mimetype: 'image/jpeg' } })
+          : Response.json({ message: 'Object not found', code: 'NoSuchKey' }, { status: 404 })
+      }
+      strictEqual(url.pathname, '/rest/v1/meal_logs')
+      const body = await request.json()
+      strictEqual(body.photo_path, photo)
+      return rejectInsert
+        ? Response.json({ code: '23505', message: 'Duplicate' }, { status: 409 })
+        : Response.json({ id: body.id, photo_path: photo, eaten_at: body.eaten_at })
+    }),
+    userId: user,
+    now,
+  }
+  for (const path of [`${goal}/${entry}.jpg`, `${user}/${entry}.png`, `${user}/../${entry}.jpg`]) {
+    await rejects(() => tools.log_meal.execute(ctx, { description: 'Almuerzo', photo_path: path }), {
+      status: 400,
+    })
+  }
+  deepStrictEqual(visited, [])
+  const input = { description: 'Almuerzo', photo_path: photo }
+  strictEqual((await tools.log_meal.execute(ctx, input))?.photo_path, photo)
+  exists = false
+  await rejects(() => tools.log_meal.execute(ctx, input), { status: 422 })
+  exists = true
+  rejectInsert = true
+  await rejects(() => tools.log_meal.execute(ctx, input), { status: 409 })
+  deepStrictEqual(visited, [
+    `GET /storage/v1/object/info/meal-photos/${photo}`,
+    'POST /rest/v1/meal_logs',
+    `GET /storage/v1/object/info/meal-photos/${photo}`,
+    `GET /storage/v1/object/info/meal-photos/${photo}`,
+    'POST /rest/v1/meal_logs',
+  ])
+})
+
+Deno.test('OpenAPI advertises uploaded photos alongside Actions file IDs and confirmation', () => {
   const spec = openApi(publicUrl)
   strictEqual(spec.openapi, '3.1.0')
   strictEqual(spec.servers[0].url, publicUrl)
@@ -198,6 +243,9 @@ Deno.test('OpenAPI covers every tool and advertises Actions file IDs and confirm
   const photo = meal.requestBody?.content['application/json'].schema.properties?.openaiFileIdRefs
   ok(photo && typeof photo === 'object')
   deepStrictEqual(photo.items, { type: 'string' })
+  const photoPath = meal.requestBody?.content['application/json'].schema.properties?.photo_path
+  ok(photoPath && typeof photoPath === 'object')
+  strictEqual(photoPath.type, 'string')
   ok(!JSON.stringify(spec).includes('/$defs/'))
 })
 
