@@ -126,7 +126,7 @@ export function AssistantSettingsCard() {
                   </SelectInput>
                 </Field>
 
-                <form className="settingsAssistant__cap" onSubmit={saveCap}>
+                <form className="settingsAssistant__cap" onSubmit={saveCap} noValidate>
                   <Field label="Tope diario de mensajes" hint="Protege tu cuota del plan. Se reinicia cada día.">
                     <TextInput type="number" inputMode="numeric" min={1} step={1} value={capDraft} onChange={(event) => setCapDraft(event.target.value)} disabled={saving !== null} />
                   </Field>
