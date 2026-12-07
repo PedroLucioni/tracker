@@ -26,7 +26,7 @@ vi.mock('../lib/assistant', async (original) => ({
 }))
 vi.mock('../lib/meals', async (original) => ({ ...(await original<typeof import('../lib/meals')>()), getMealPhotoUrls: mocks.getMealPhotoUrls, removeMealPhotos: mocks.removeMealPhotos }))
 
-const okStatus: AssistantStatus = { connected: true, account: { email: 'pedro@example.com', plan: 'plus' }, model: 'gpt-5', models: ['gpt-5'], daily: { used: 3, cap: 50 }, weekly_review: { next_run: '2026-12-07T11:00:00Z' } }
+const okStatus: AssistantStatus = { connected: true, account: { email: 'pedro@example.com', plan: 'plus' }, model: 'gpt-5', models: ['gpt-5'], quota: null, weekly_review: { next_run: '2026-12-07T11:00:00Z' } }
 
 function row(partial: Partial<ChatMessage> & Pick<ChatMessage, 'id' | 'role' | 'content'>): ChatMessage {
   return { user_id: 'user-1', created_at: '2026-12-06T10:00:00Z', images: [], tools: [], ...partial }
@@ -116,12 +116,14 @@ describe('AssistantScreen states', () => {
     await waitFor(() => expect(screen.getByLabelText('Mensaje')).toBeEnabled())
   })
 
-  it('blocks sending when the daily cap is reached', async () => {
-    mocks.getStatus.mockResolvedValue({ ...okStatus, daily: { used: 50, cap: 50 } })
+  it('blocks sending while the ChatGPT usage is exhausted and says when it renews', async () => {
+    mocks.getStatus.mockResolvedValue({ ...okStatus, quota: { message: 'Sin uso', retry_at: '2026-12-07T18:30:00Z' } })
     render(<AssistantScreen />)
-    expect(await screen.findByText('Llegaste al tope diario')).toBeInTheDocument()
-    expect(screen.getByText(/Ya usaste 50 de 50 mensajes/)).toBeInTheDocument()
+    expect(await screen.findByText('Se terminó el uso de ChatGPT por ahora')).toBeInTheDocument()
+    expect(screen.getByText(/Se renueva el lunes a las 15:30/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'chatgpt.com' })).toHaveAttribute('href', 'https://chatgpt.com/settings/usage')
     expect(screen.getByLabelText('Mensaje')).toBeDisabled()
+    expect(screen.queryByText(/tope/i)).not.toBeInTheDocument()
   })
 
   it('keeps the chat usable when the status call fails and offers a retry', async () => {
@@ -221,19 +223,25 @@ describe('AssistantScreen sending', () => {
     expect(screen.getByLabelText('Mensaje')).toBeEnabled()
   })
 
-  it('shows a plan-quota error with a retry that does not duplicate the user message', async () => {
+  it('blocks the chat on a plan-quota error and, once usage is back, retries without duplicating the user message', async () => {
     mocks.streamChat.mockImplementationOnce(() => (async function* () { throw new AssistantError('plan_quota', 'Se agotó la cuota de tu plan de ChatGPT.') })())
     await renderChat()
     const user = userEvent.setup()
     await user.type(screen.getByLabelText('Mensaje'), 'Hola{Enter}')
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Cuota del plan agotada')
+    expect(alert).toHaveTextContent('Sin uso de ChatGPT disponible')
     expect(alert).toHaveTextContent('Se agotó la cuota de tu plan de ChatGPT.')
+    expect(await screen.findByText('Se terminó el uso de ChatGPT por ahora')).toBeInTheDocument()
+    expect(screen.getByText(/Probá de nuevo más tarde/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Mensaje')).toBeDisabled()
+    expect(within(alert).queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
     expect(mocks.saveMessage).toHaveBeenCalledTimes(1)
 
+    await user.click(screen.getByRole('button', { name: 'Volver a chequear' }))
+    await waitFor(() => expect(screen.getByLabelText('Mensaje')).toBeEnabled())
     const stream = controlledStream()
     mocks.streamChat.mockImplementationOnce(({ signal }) => stream.iterator(signal))
-    await user.click(within(alert).getByRole('button', { name: 'Reintentar' }))
+    await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Reintentar' }))
     stream.push(done('Ahora sí.'))
     stream.finish()
     expect(await screen.findByText('Ahora sí.')).toBeInTheDocument()

@@ -4,7 +4,8 @@ import { prepareMessages } from '../src/chat-input.js'
 import { Credentials } from '../src/credentials.js'
 import { createApp } from '../src/http.js'
 import { createService } from '../src/service.js'
-import { localDate, nextReview, scheduledSlot, StateStore } from '../src/state.js'
+import { resetTime } from '../src/responses.js'
+import { nextReview, scheduledSlot } from '../src/state.js'
 import { loadTools, openApiTools } from '../src/tools.js'
 import { completed, fixture, now, registration, upstreamStream } from './fixtures.js'
 
@@ -96,7 +97,7 @@ describe('Contrato de Tracker Assistant', () => {
     const owner = await app.request('/v1/status', { headers })
     expect(owner.headers.get('access-control-allow-origin')).toBe(config.allowedOrigin)
     expect(await owner.json()).toEqual({
-      connected: false, model: null, models: [], daily: { used: 0, cap: 100 },
+      connected: false, model: null, models: [], quota: null,
       weekly_review: { next_run: '2026-12-14T11:00:00.000Z' },
     })
     const wrongOrigin = await app.request('/v1/status', { headers: { ...headers, Origin: 'https://wrong.invalid' } })
@@ -119,9 +120,9 @@ describe('Contrato de Tracker Assistant', () => {
       model: 'test-model', models: ['test-model', 'second-model'],
     })
     const update = await app.request('/v1/settings', {
-      method: 'PUT', headers, body: JSON.stringify({ model: 'second-model', daily_cap: 11 }),
+      method: 'PUT', headers, body: JSON.stringify({ model: 'second-model' }),
     })
-    expect(await update.json()).toMatchObject({ model: 'second-model', daily: { used: 0, cap: 11 } })
+    expect(await update.json()).toMatchObject({ model: 'second-model', quota: null })
     const hidden = await app.request('/v1/settings', { method: 'PUT', headers, body: '{"model":"hidden"}' })
     expect(hidden.status).toBe(400)
     const wrongRole = await chat({ messages: [{ role: 'assistant', content: 'hola' }] })
@@ -227,6 +228,20 @@ describe('Contrato de Tracker Assistant', () => {
       const { chat } = await setup(true, openai)
       expect(events(await (await chat(body)).text()).at(-1)).toMatchObject({ event: 'error', data: { code } })
     }
+    let calls = 0
+    const limited = await setup(true, () => {
+      calls++
+      return Response.json({ error: { type: 'usage_limit_reached', resets_in_seconds: 1800 } }, { status: 429 })
+    })
+    const retryAt = new Date(now.getTime() + 1_800_000).toISOString()
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(events(await (await limited.chat(body)).text()).at(-1)).toMatchObject({
+        event: 'error', data: { code: 'plan_quota', retry_at: retryAt },
+      })
+    }
+    expect(calls).toBe(1)
+    expect(await (await limited.app.request('/v1/status', { headers: limited.headers })).json())
+      .toMatchObject({ quota: { retry_at: retryAt, message: expect.stringContaining('chatgpt.com/settings/usage') } })
     const { chat } = await setup(false)
     expect(events(await (await chat(body)).text())).toMatchObject([{ event: 'error', data: { code: 'not_connected' } }])
   })
@@ -254,19 +269,13 @@ describe('Contrato de Tracker Assistant', () => {
     await expect(prepare(signedUrl)).rejects.toMatchObject({ code: 'bad_request' })
   })
 
-  it('persists the daily cap, serializes concurrent consumption and resets at midnight in Buenos Aires', async () => {
-    const { dataDir } = await fixture()
-    const store = new StateStore(dataDir)
-    const before = new Date('2026-12-07T02:59:59Z')
-    const midnight = new Date('2026-12-07T03:00:00Z')
-    expect(localDate(before)).toBe('2026-12-06')
-    expect(localDate(midnight)).toBe('2026-12-07')
-    await store.update((state) => { state.daily_cap = 1 })
-    const results = await Promise.allSettled([store.consume(before), new StateStore(dataDir).consume(before)])
-    expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
-    await expect(store.consume(before)).rejects.toMatchObject({ code: 'daily_cap' })
-    await expect(new StateStore(dataDir).consume(midnight)).resolves.toBeUndefined()
-    expect((await store.read()).usage).toEqual({ day: '2026-12-07', used: 1 })
+  it('reads when ChatGPT usage resets from the error body or Retry-After', () => {
+    const at = now.getTime()
+    expect(resetTime({ resets_in_seconds: 3600 }, null, at)).toBe(new Date(at + 3_600_000).toISOString())
+    expect(resetTime({ resets_at: Math.floor(at / 1000) + 60 }, null, at)).toBe(new Date(Math.floor(at / 1000) * 1000 + 60_000).toISOString())
+    expect(resetTime({}, '120', at)).toBe(new Date(at + 120_000).toISOString())
+    expect(resetTime({}, null, at)).toBeUndefined()
+    expect(resetTime({ resets_in_seconds: -5 }, null, at)).toBeUndefined()
   })
 
   it('runs and records one scheduled weekly review and rejects an overlapping manual review', async () => {
@@ -299,7 +308,6 @@ describe('Contrato de Tracker Assistant', () => {
     await expect(service.review(slot)).resolves.toBeUndefined()
     expect(count).toBe(1)
     expect(await service.status()).toMatchObject({
-      daily: { used: 1 },
       weekly_review: { last_run: now.toISOString(), last_status: 'ok' },
     })
   })

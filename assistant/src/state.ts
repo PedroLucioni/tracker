@@ -1,6 +1,5 @@
 import { join } from 'node:path'
 import { z } from 'zod'
-import { AssistantError } from './errors.js'
 import { readOptional, withFileLock, writeAtomic } from './files.js'
 
 export const timeZone = 'America/Argentina/Buenos_Aires'
@@ -36,8 +35,6 @@ export function scheduledSlot(now: Date) {
 
 const stateSchema = z.object({
   model: z.string().optional(),
-  daily_cap: z.number().int().positive().default(100),
-  usage: z.object({ day: z.string(), used: z.number().int().nonnegative() }).optional(),
   review: z.object({
     last_run: z.string().optional(),
     last_status: z.enum(['ok', 'error']).optional(),
@@ -64,17 +61,6 @@ export class StateStore {
       change(state)
       await writeAtomic(this.path, JSON.stringify(state))
       return state
-    })
-  }
-
-  async consume(now: Date) {
-    await this.update((state) => {
-      const day = localDate(now)
-      const used = state.usage?.day === day ? state.usage.used : 0
-      if (used >= state.daily_cap) {
-        throw new AssistantError('daily_cap', 'Alcanzaste el tope diario de Tracker. Se reinicia a medianoche de Buenos Aires.', 429)
-      }
-      state.usage = { day, used: used + 1 }
     })
   }
 }

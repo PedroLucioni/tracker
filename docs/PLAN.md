@@ -96,8 +96,8 @@ Supabase                                                          = herramientas
 Base: `VITE_ASSISTANT_URL` (ej. `https://asistente.<dominio>`). CORS: solo el origen de la app (`ALLOWED_ORIGIN`). Auth en todos los endpoints `/v1/*`: `Authorization: Bearer <access_token de Supabase del usuario logueado>`; el servicio lo valida contra Supabase Auth (JWKS / `auth.getUser`) y exige `sub == OWNER_USER_ID`.
 
 - `GET /health` → `200 {"ok":true}` (sin auth, para Coolify).
-- `GET /v1/status` → `{ connected: boolean, account?: { email?: string, plan?: string }, model: string|null, models: string[], daily: { used: number, cap: number }, weekly_review: { next_run: string, last_run?: string, last_status?: "ok"|"error" } }`
-- `PUT /v1/settings` body `{ model?: string, daily_cap?: number }` → igual que status. Persistido en el volumen.
+- `GET /v1/status` → `{ connected: boolean, account?: { email?: string, plan?: string }, model: string|null, models: string[], quota: { message: string, retry_at?: string } | null, weekly_review: { next_run: string, last_run?: string, last_status?: "ok"|"error" } }`
+- `PUT /v1/settings` body `{ model?: string }` → igual que status. Persistido en el volumen.
 - `POST /v1/chat` body:
   ```json
   { "messages": [ { "role": "user"|"assistant", "content": "texto",
@@ -108,7 +108,7 @@ Base: `VITE_ASSISTANT_URL` (ej. `https://asistente.<dominio>`). CORS: solo el or
   - `event: delta` `data: {"text":"..."}`
   - `event: tool` `data: {"id":"...","name":"log_meal","status":"start"|"done"|"error","summary":"Registré: milanesa con ensalada (780 kcal)"}`
   - `event: done` `data: {"message":{"role":"assistant","content":"texto final"},"tools":[{"name":"...","summary":"..."}]}`
-  - `event: error` `data: {"code":"not_connected"|"daily_cap"|"plan_quota"|"unauthorized"|"upstream"|"bad_request","message":"texto en español"}`
+  - `event: error` `data: {"code":"not_connected"|"plan_quota"|"unauthorized"|"upstream"|"bad_request","message":"texto en español","retry_at"?: "ISO 8601, solo plan_quota"}`
 - `POST /v1/review/run` → dispara la revisión semanal ahora (misma salida que `done`/`error` en JSON).
 
 Conexión con ChatGPT (una sola vez, en la consola del VPS / terminal de Coolify): `conectar-ia` imprime el link de autorización, el usuario autoriza, pega la URL `http://127.0.0.1:1455/...` a la que fue redirigido, y el servicio guarda tokens cifrados (`TOKEN_ENCRYPTION_KEY`) en `/data`. `desconectar-ia` los borra. Si existe un método oficial mejor para VMs propias (ver `/self-hosted-vms`), se usa ese.

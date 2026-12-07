@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { PlayCircle, Sparkles, Trash2 } from 'lucide-react'
-import { Button, ConfirmDialog, ErrorState, Field, SelectInput, Skeleton, TextInput, Toast } from './ui'
+import { Button, ConfirmDialog, ErrorState, Field, SelectInput, Skeleton, Toast } from './ui'
 import {
   clearHistory, getStatus, isAssistantConfigured, NOT_CONFIGURED_MESSAGE, runReview, updateSettings,
   type AssistantStatus,
@@ -25,8 +25,7 @@ export function AssistantSettingsCard() {
   const configured = isAssistantConfigured()
   const [status, setStatus] = useState<AssistantStatus | null>(null)
   const [loadError, setLoadError] = useState('')
-  const [capDraft, setCapDraft] = useState('')
-  const [saving, setSaving] = useState<'model' | 'cap' | null>(null)
+  const [saving, setSaving] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
@@ -37,7 +36,6 @@ export function AssistantSettingsCard() {
     try {
       const next = await getStatus()
       setStatus(next)
-      setCapDraft(String(next.daily.cap))
     } catch (cause) {
       setLoadError(errorMessage(cause, 'No se pudo consultar el asistente.'))
     }
@@ -50,25 +48,16 @@ export function AssistantSettingsCard() {
     return () => window.clearTimeout(timer)
   }, [toast])
 
-  const applySettings = async (kind: 'model' | 'cap', settings: { model?: string; daily_cap?: number }, success: string) => {
-    setSaving(kind)
+  const changeModel = async (model: string) => {
+    setSaving(true)
     try {
-      const next = await updateSettings(settings)
-      setStatus(next)
-      setCapDraft(String(next.daily.cap))
-      setToast({ message: success, tone: 'success' })
+      setStatus(await updateSettings({ model }))
+      setToast({ message: 'Modelo actualizado', tone: 'success' })
     } catch (cause) {
       setToast({ message: errorMessage(cause, 'No se pudo guardar el cambio.'), tone: 'error' })
     } finally {
-      setSaving(null)
+      setSaving(false)
     }
-  }
-
-  const saveCap = (event: FormEvent) => {
-    event.preventDefault()
-    const cap = Number(capDraft)
-    if (!Number.isInteger(cap) || cap < 1) { setToast({ message: 'El tope diario tiene que ser un número entero de 1 o más.', tone: 'error' }); return }
-    void applySettings('cap', { daily_cap: cap }, 'Tope diario guardado')
   }
 
   const review = async () => {
@@ -100,6 +89,7 @@ export function AssistantSettingsCard() {
   const models = status ? [...new Set([...(status.model ? [status.model] : []), ...status.models])] : []
   const lastRun = formatDate(status?.weekly_review.last_run)
   const nextRun = formatDate(status?.weekly_review.next_run)
+  const quotaReset = formatDate(status?.quota?.retry_at ?? undefined)
 
   return (
     <section className="settingsCard" aria-labelledby="assistant-title">
@@ -113,25 +103,18 @@ export function AssistantSettingsCard() {
                 <dl className="settingsAssistant__grid">
                   <div><dt>Conexión</dt><dd>{status.connected ? 'Conectado a ChatGPT' : 'No conectado'}</dd></div>
                   <div><dt>Cuenta de ChatGPT</dt><dd>{status.account?.email ? `${status.account.email}${status.account.plan ? ` (${status.account.plan})` : ''}` : '—'}</dd></div>
-                  <div><dt>Uso de hoy</dt><dd>{status.daily.used} de {status.daily.cap} mensajes</dd></div>
+                  <div><dt>Uso de ChatGPT</dt><dd>{status.quota ? `Agotado${quotaReset ? ` hasta ${quotaReset}` : ' por ahora'}` : 'Disponible'}</dd></div>
                   <div><dt>Revisión semanal</dt><dd>{nextRun ? `Próxima: ${nextRun}` : 'Sin programar'}{lastRun ? <><br />Última: {lastRun}{status.weekly_review.last_status === 'error' ? ' (con error)' : ''}</> : null}</dd></div>
                 </dl>
 
                 {!status.connected ? <p className="field__hint">Para conectarlo, en la consola del servidor del asistente corré <code>conectar-ia</code> y seguí los pasos (guía en <code>docs/agent/ASSISTANT.md</code>).</p> : null}
 
                 <Field label="Modelo" hint="Los modelos que ofrece tu plan.">
-                  <SelectInput value={status.model ?? ''} disabled={!models.length || saving !== null} onChange={(event) => void applySettings('model', { model: event.target.value }, 'Modelo actualizado')}>
+                  <SelectInput value={status.model ?? ''} disabled={!models.length || saving} onChange={(event) => void changeModel(event.target.value)}>
                     {status.model === null ? <option value="" disabled>Por defecto</option> : null}
                     {models.map((model) => <option key={model} value={model}>{model}</option>)}
                   </SelectInput>
                 </Field>
-
-                <form className="settingsAssistant__cap" onSubmit={saveCap} noValidate>
-                  <Field label="Tope diario de mensajes" hint="Protege tu cuota del plan. Se reinicia cada día.">
-                    <TextInput type="number" inputMode="numeric" min={1} step={1} value={capDraft} onChange={(event) => setCapDraft(event.target.value)} disabled={saving !== null} />
-                  </Field>
-                  <Button type="submit" variant="secondary" loading={saving === 'cap'}>Guardar tope</Button>
-                </form>
 
                 <div className="settingsAssistant__actions">
                   <Button onClick={() => void review()} loading={reviewing} disabled={!status.connected}><PlayCircle size={18} aria-hidden="true" />Correr revisión ahora</Button>

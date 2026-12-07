@@ -31,7 +31,13 @@ export interface UiMessage {
   persisted: boolean
 }
 
-export type Blocker = 'not_connected' | 'daily_cap' | null
+export type Blocker = 'not_connected' | 'plan_quota' | null
+
+export interface QuotaInfo {
+  message: string
+  /** ISO 8601, si ChatGPT dijo cuándo se renueva. */
+  retryAt?: string
+}
 
 export interface SendInput {
   text: string
@@ -50,8 +56,10 @@ function isAbort(cause: unknown) {
   return cause instanceof DOMException && cause.name === 'AbortError'
 }
 
-export function dailyCapReached(status: AssistantStatus | null): boolean {
-  return Boolean(status && status.daily.cap > 0 && status.daily.used >= status.daily.cap)
+/** Límite de uso de ChatGPT vigente según el estado del servicio. */
+export function quotaFromStatus(status: AssistantStatus | null): QuotaInfo | null {
+  if (!status?.quota) return null
+  return { message: status.quota.message, retryAt: status.quota.retry_at }
 }
 
 export function useAssistantChat() {
@@ -62,6 +70,7 @@ export function useAssistantChat() {
   const [status, setStatus] = useState<AssistantStatus | null>(null)
   const [statusError, setStatusError] = useState('')
   const [blockedByError, setBlockedByError] = useState<Blocker>(null)
+  const [quotaError, setQuotaError] = useState<QuotaInfo | null>(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -85,6 +94,7 @@ export function useAssistantChat() {
       if (!mountedRef.current) return
       setStatus(next)
       setBlockedByError(null)
+      setQuotaError(null)
     } catch (cause) {
       if (mountedRef.current) setStatusError(errorOf(cause).message)
     }
@@ -205,7 +215,8 @@ export function useAssistantChat() {
         }
       } else {
         const error = errorOf(cause)
-        if (error.code === 'not_connected' || error.code === 'daily_cap') setBlockedByError(error.code)
+        if (error.code === 'not_connected' || error.code === 'plan_quota') setBlockedByError(error.code)
+        if (error.code === 'plan_quota') setQuotaError({ message: error.message, retryAt: cause instanceof AssistantError ? cause.retryAt : undefined })
         patch(assistantId, { state: 'error', error })
       }
     } finally {
@@ -231,7 +242,17 @@ export function useAssistantChat() {
 
   const stop = useCallback(() => abortRef.current?.abort(), [])
 
-  const blocker: Blocker = blockedByError ?? (status && !status.connected ? 'not_connected' : dailyCapReached(status) ? 'daily_cap' : null)
+  const quota = quotaError ?? quotaFromStatus(status)
+  const blocker: Blocker = blockedByError ?? (status && !status.connected ? 'not_connected' : quota ? 'plan_quota' : null)
 
-  return { configured, messages, historyState, historyError, status, statusError, blocker, notice, busy, send, retry, stop, reloadHistory: loadMessages, refreshStatus }
+  // Cuando ChatGPT dijo a qué hora vuelve el uso, se reconsulta el estado a esa hora y el chat se destraba solo.
+  const retryAt = blocker === 'plan_quota' ? quota?.retryAt : undefined
+  useEffect(() => {
+    if (!retryAt) return
+    const wait = Date.parse(retryAt) - Date.now()
+    const timer = window.setTimeout(() => void refreshStatus(), Math.min(Math.max(wait, 0) + 1000, 2 ** 31 - 1))
+    return () => window.clearTimeout(timer)
+  }, [retryAt, refreshStatus])
+
+  return { configured, messages, historyState, historyError, status, statusError, blocker, quota, notice, busy, send, retry, stop, reloadHistory: loadMessages, refreshStatus }
 }

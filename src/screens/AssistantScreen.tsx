@@ -8,6 +8,17 @@ import { useAssistantChat, type UiImage } from '../lib/assistantChat'
 import { removeMealPhotos } from '../lib/meals'
 import '../components/assistant.css'
 
+const resetZone = 'America/Argentina/Buenos_Aires'
+const weekdayFormatter = new Intl.DateTimeFormat('es-AR', { weekday: 'long', timeZone: resetZone })
+const timeFormatter = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: resetZone })
+
+/** "el lunes a las 14:30" para avisar cuándo vuelve el uso de ChatGPT. */
+export function formatQuotaReset(retryAt: string | undefined): string | null {
+  if (!retryAt) return null
+  const date = new Date(retryAt)
+  return Number.isNaN(date.getTime()) ? null : `el ${weekdayFormatter.format(date)} a las ${timeFormatter.format(date)}`
+}
+
 const SUGGESTIONS = ['¿Cómo vengo esta semana?', 'Registrá lo que comí', 'Armame el plan de la semana que viene']
 
 interface Attachment {
@@ -59,7 +70,7 @@ export function AssistantScreen() {
 }
 
 function ChatView({ chat }: { chat: ReturnType<typeof useAssistantChat> }) {
-  const { messages, historyState, historyError, status, statusError, blocker, notice, busy } = chat
+  const { messages, historyState, historyError, status, statusError, blocker, quota, notice, busy } = chat
   const [draft, setDraft] = useState('')
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [focused, setFocused] = useState(false)
@@ -150,7 +161,7 @@ function ChatView({ chat }: { chat: ReturnType<typeof useAssistantChat> }) {
         <span className="chat__logo" aria-hidden="true"><Sparkles size={20} /></span>
         <div className="chat__title">
           <h1>Asistente</h1>
-          <p>{status?.connected ? `${status.model ?? 'Modelo por defecto'}${status.daily.cap ? ` · ${status.daily.used}/${status.daily.cap} hoy` : ''}` : 'Entrenamiento, comidas y objetivos'}</p>
+          <p>{status?.connected ? status.model ?? 'Modelo por defecto' : 'Entrenamiento, comidas y objetivos'}</p>
         </div>
         <IconButton label="Ajustes del asistente" onClick={() => navigate('#/settings')}><Settings size={19} aria-hidden="true" /></IconButton>
       </header>
@@ -184,9 +195,12 @@ function ChatView({ chat }: { chat: ReturnType<typeof useAssistantChat> }) {
           Falta conectarlo una sola vez: en la consola del servidor del asistente corré <code>conectar-ia</code> y seguí los pasos (guía en <code>docs/agent/ASSISTANT.md</code>).
         </Banner>
       ) : null}
-      {blocker === 'daily_cap' ? (
-        <Banner title="Llegaste al tope diario" action={<Button variant="secondary" onClick={() => navigate('#/settings')}>Ir a Ajustes</Button>}>
-          {status ? `Ya usaste ${status.daily.used} de ${status.daily.cap} mensajes de hoy.` : 'Ya usaste todos los mensajes de hoy.'} Se reinicia mañana; también podés subir el tope en Ajustes.
+      {blocker === 'plan_quota' ? (
+        <Banner title="Se terminó el uso de ChatGPT por ahora" action={<Button variant="secondary" onClick={() => void chat.refreshStatus()}>Volver a chequear</Button>}>
+          {formatQuotaReset(quota?.retryAt)
+            ? `Tu plan de ChatGPT llegó a su límite de uso. Se renueva ${formatQuotaReset(quota?.retryAt)} y el chat se habilita solo.`
+            : 'Tu plan de ChatGPT llegó a su límite de uso. Probá de nuevo más tarde.'}{' '}
+          Podés ver tu uso en <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">chatgpt.com</a>. Tus datos y el historial no se pierden.
         </Banner>
       ) : null}
       {!status && statusError && !blocker ? <Banner title="No pude consultar el estado del asistente" action={<Button variant="secondary" onClick={() => void chat.refreshStatus()}>Reintentar</Button>}>{statusError}</Banner> : null}

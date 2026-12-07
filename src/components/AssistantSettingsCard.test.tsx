@@ -16,13 +16,13 @@ vi.mock('../lib/assistant', async (original) => ({ ...(await original<typeof imp
 
 const status: AssistantStatus = {
   connected: true, account: { email: 'pedro@example.com', plan: 'plus' }, model: 'gpt-5', models: ['gpt-5', 'gpt-5-mini'],
-  daily: { used: 7, cap: 40 }, weekly_review: { next_run: '2026-12-07T11:00:00Z', last_run: '2026-11-30T11:00:00Z', last_status: 'ok' },
+  quota: null, weekly_review: { next_run: '2026-12-07T11:00:00Z', last_run: '2026-11-30T11:00:00Z', last_status: 'ok' },
 }
 
 beforeEach(() => {
   mocks.isAssistantConfigured.mockReturnValue(true)
   mocks.getStatus.mockResolvedValue(status)
-  mocks.updateSettings.mockImplementation(async (settings) => ({ ...status, ...(settings.model ? { model: settings.model } : {}), daily: { ...status.daily, cap: settings.daily_cap ?? status.daily.cap } }))
+  mocks.updateSettings.mockImplementation(async (settings) => ({ ...status, ...(settings.model ? { model: settings.model } : {}) }))
   mocks.runReview.mockResolvedValue({ message: { role: 'assistant', content: 'ok' }, tools: [{ name: 'create_plan', summary: 'Armé el plan' }] })
   mocks.clearHistory.mockResolvedValue(undefined)
 })
@@ -33,7 +33,7 @@ describe('AssistantSettingsCard', () => {
     render(<AssistantSettingsCard />)
     expect(await screen.findByText('Conectado a ChatGPT')).toBeInTheDocument()
     expect(screen.getByText('pedro@example.com (plus)')).toBeInTheDocument()
-    expect(screen.getByText('7 de 40 mensajes')).toBeInTheDocument()
+    expect(screen.getByText('Disponible')).toBeInTheDocument()
     expect(screen.getByText(/Próxima:/)).toBeInTheDocument()
     expect(screen.getByText(/Última:/)).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: /^Modelo/ })).toHaveValue('gpt-5')
@@ -55,30 +55,21 @@ describe('AssistantSettingsCard', () => {
     expect(screen.getByRole('button', { name: /Borrar historial del chat/ })).toBeInTheDocument()
   })
 
-  it('changes the model and the daily cap through PUT /v1/settings', async () => {
+  it('changes the model through PUT /v1/settings and has no daily cap', async () => {
     render(<AssistantSettingsCard />)
     const user = userEvent.setup()
     await user.selectOptions(await screen.findByRole('combobox', { name: /^Modelo/ }), 'gpt-5-mini')
     await waitFor(() => expect(mocks.updateSettings).toHaveBeenCalledWith({ model: 'gpt-5-mini' }))
     expect(screen.getByRole('combobox', { name: /^Modelo/ })).toHaveValue('gpt-5-mini')
-
-    const cap = screen.getByLabelText(/Tope diario de mensajes/)
-    await user.clear(cap)
-    await user.type(cap, '25')
-    await user.click(screen.getByRole('button', { name: 'Guardar tope' }))
-    await waitFor(() => expect(mocks.updateSettings).toHaveBeenCalledWith({ daily_cap: 25 }))
-    expect(await screen.findByText('Tope diario guardado')).toBeInTheDocument()
+    expect(await screen.findByText('Modelo actualizado')).toBeInTheDocument()
+    expect(screen.queryByText(/Tope diario/)).not.toBeInTheDocument()
+    expect(screen.getByText('Disponible')).toBeInTheDocument()
   })
 
-  it('rejects an invalid cap without calling the service', async () => {
+  it('shows when the ChatGPT usage is exhausted', async () => {
+    mocks.getStatus.mockResolvedValue({ ...status, quota: { message: 'Sin uso', retry_at: '2026-12-07T18:30:00Z' } })
     render(<AssistantSettingsCard />)
-    const user = userEvent.setup()
-    const cap = await screen.findByLabelText(/Tope diario de mensajes/)
-    await user.clear(cap)
-    await user.type(cap, '0')
-    await user.click(screen.getByRole('button', { name: 'Guardar tope' }))
-    expect(await screen.findByText(/número entero de 1 o más/)).toBeInTheDocument()
-    expect(mocks.updateSettings).not.toHaveBeenCalled()
+    expect(await screen.findByText(/^Agotado hasta/)).toBeInTheDocument()
   })
 
   it('runs the weekly review now and reports failures', async () => {

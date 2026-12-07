@@ -1,6 +1,9 @@
-export type ErrorCode = 'not_connected' | 'daily_cap' | 'plan_quota' | 'unauthorized' | 'upstream' | 'bad_request'
+export type ErrorCode = 'not_connected' | 'plan_quota' | 'unauthorized' | 'upstream' | 'bad_request'
 
 export class AssistantError extends Error {
+  /** ISO 8601. Cuándo vuelve a haber uso disponible, si ChatGPT lo informó. */
+  retryAt?: string
+
   constructor(readonly code: ErrorCode, message: string, readonly status = 502) {
     super(message)
   }
@@ -19,6 +22,6 @@ export function publicError(error: unknown) {
   return new AssistantError('upstream', 'El asistente no pudo completar el pedido. Probá de nuevo en un rato.')
 }
 
-export function errorBody({ code, message }: AssistantError) {
-  return { code, message }
+export function errorBody({ code, message, retryAt }: AssistantError) {
+  return retryAt ? { code, message, retry_at: retryAt } : { code, message }
 }

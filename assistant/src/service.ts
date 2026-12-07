@@ -7,7 +7,7 @@ import { AssistantError, invalid, notConnected } from './errors.js'
 import { withFileLock } from './files.js'
 import { OpenAIOAuth } from './oauth.js'
 import { Responses } from './responses.js'
-import { localDate, nextReview, StateStore } from './state.js'
+import { nextReview, StateStore } from './state.js'
 import { loadTools } from './tools.js'
 
 const weeklyPrompt = new URL('../assets/WEEKLY_TASK_PROMPT.md', import.meta.url)
@@ -53,7 +53,7 @@ export async function createService(config: Config, http: typeof fetch = fetch, 
       account: registration?.email ? { email: registration.email } : undefined,
       model: selectModel(models, state.model),
       models,
-      daily: { used: state.usage?.day === localDate(date) ? state.usage.used : 0, cap: state.daily_cap },
+      quota: responses.quota() ?? null,
       weekly_review: {
         next_run: nextReview(date).toISOString(),
         last_run: state.review.last_run,
@@ -62,8 +62,8 @@ export async function createService(config: Config, http: typeof fetch = fetch, 
     }
   }
 
-  async function settings(update: { model?: string; daily_cap?: number }) {
-    const { model, daily_cap } = update
+  async function settings(update: { model?: string }) {
+    const { model } = update
     if (model !== undefined) {
       const registration = await oauth.session(credentials)
       const models = await responses.models(token(registration))
@@ -71,21 +71,19 @@ export async function createService(config: Config, http: typeof fetch = fetch, 
     }
     await stateStore.update((state) => {
       if (model !== undefined) state.model = model
-      if (daily_cap !== undefined) state.daily_cap = daily_cap
     })
     return status()
   }
 
   async function run(messages: Message[], emit: (event: AgentEvent) => Promise<void>, signal: AbortSignal, runner: Agent = agent) {
     const registration = await oauth.session(credentials)
-    responses.assertAvailable(token(registration))
+    responses.assertAvailable()
     const { model: preferred } = await stateStore.read()
     const model = selectModel(await responses.models(token(registration)), preferred)
     if (!model) throw new AssistantError('upstream', 'Tu cuenta no ofrece modelos para el asistente en este momento.')
     const prepared = await runner.prepare(messages, signal)
     signal.throwIfAborted()
     const date = now()
-    await stateStore.consume(date)
     return runner.run({
       prepared, model, now: date, signal, emit,
       accessToken: async () => {

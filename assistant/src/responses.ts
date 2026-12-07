@@ -5,10 +5,15 @@ import { resource } from './oauth.js'
 
 type APIRecord = Record<string, unknown>
 
+// Códigos con los que ChatGPT avisa que se terminó el uso disponible del plan.
+const quotaCodes = new Set([
+  'subscription_sharing_usage_limit_exceeded', 'usage_limit_reached', 'usage_limit_exceeded',
+  'rate_limit_exceeded', 'insufficient_quota',
+])
+export const quotaMessage = 'Se terminó el uso de ChatGPT disponible en tu plan por ahora. Podés ver cuándo se renueva en https://chatgpt.com/settings/usage.'
+
 function planErrorDetails(status?: number, code?: string): [ErrorCode, string, number?] {
-  if (code === 'subscription_sharing_usage_limit_exceeded') {
-    return ['plan_quota', 'Alcanzaste un límite de uso de ChatGPT. Revisá tu plan o el límite de Tracker en https://chatgpt.com/settings/usage.', 429]
-  }
+  if (status === 429 || (code && quotaCodes.has(code))) return ['plan_quota', quotaMessage, 429]
   if (code === 'subscription_sharing_user_not_eligible') {
     return ['upstream', 'Tu cuenta o espacio de ChatGPT no está habilitado para usar el plan en Tracker.', 403]
   }
@@ -34,19 +39,37 @@ export class PlanRequestError extends AssistantError {
     readonly providerCode: string | undefined,
     readonly providerParam: string | undefined,
     readonly requestId: string | null,
+    retryAt?: string,
   ) {
     super(...planErrorDetails(providerStatus, providerCode))
+    if (this.code === 'plan_quota' && retryAt) this.retryAt = retryAt
   }
 }
 
-function responseError(body: unknown, status: number | undefined, requestId: string | null) {
-  const error = z.object({ code: z.string().optional(), param: z.string().nullish() }).safeParse(body)
-  return new PlanRequestError(status, error.data?.code, error.data?.param ?? undefined, requestId)
+const maxPause = 7 * 24 * 60 * 60_000
+
+/** Cuándo se renueva el uso, según el cuerpo del error (`resets_at`, `resets_in_seconds`) o `Retry-After`. */
+export function resetTime(body: unknown, retryAfter: string | null, now: number): string | undefined {
+  const error = (body && typeof body === 'object' && !Array.isArray(body) ? body : {}) as APIRecord
+  const at = Number(error.resets_at)
+  const seconds = Number(error.resets_in_seconds ?? (retryAfter && /^\d+$/.test(retryAfter.trim()) ? retryAfter : NaN))
+  let time: number | undefined
+  if (Number.isFinite(at) && at > 0) time = at < 1e12 ? at * 1000 : at
+  else if (Number.isFinite(seconds) && seconds > 0) time = now + seconds * 1000
+  else if (retryAfter && !Number.isNaN(Date.parse(retryAfter))) time = Date.parse(retryAfter)
+  if (time === undefined || time <= now || time > now + maxPause) return undefined
+  return new Date(time).toISOString()
+}
+
+function responseError(body: unknown, status: number | undefined, requestId: string | null, retryAfter: string | null, now: number) {
+  const error = z.object({ code: z.string().optional(), type: z.string().optional(), param: z.string().nullish() }).safeParse(body)
+  const code = error.data?.code ?? error.data?.type
+  return new PlanRequestError(status, code, error.data?.param ?? undefined, requestId, resetTime(body, retryAfter, now))
 }
 
 export class Responses {
   private cache?: { accessToken: string; expiresAt: number; models: string[] }
-  private quotaPause?: { until: number; error: PlanRequestError; accessToken: string }
+  private quotaPause?: { until: number; error: PlanRequestError }
 
   constructor(private readonly http: typeof fetch = fetch, private readonly now = Date.now) {}
 
@@ -61,12 +84,18 @@ export class Responses {
     return models
   }
 
-  assertAvailable(accessToken: string) {
-    if (this.quotaPause?.accessToken === accessToken && this.quotaPause.until > this.now()) throw this.quotaPause.error
+  /** Pausa activa tras un aviso de límite de uso, para no seguir gastando pedidos que van a fallar. */
+  quota() {
+    if (!this.quotaPause || this.quotaPause.until <= this.now()) return undefined
+    return { message: this.quotaPause.error.message, retry_at: this.quotaPause.error.retryAt }
+  }
+
+  assertAvailable() {
+    if (this.quotaPause && this.quotaPause.until > this.now()) throw this.quotaPause.error
   }
 
   async *stream(accessToken: string, payload: unknown, signal: AbortSignal) {
-    this.assertAvailable(accessToken)
+    this.assertAvailable()
     try {
       const response = await this.request('/responses', accessToken, {
         method: 'POST',
@@ -77,7 +106,7 @@ export class Responses {
       for await (const event of parseSse(response)) {
         if (event.type === 'response.failed' || event.type === 'response.incomplete' || event.type === 'error') {
           const failure = event.response ? object(event.response).error : event.error ?? event
-          throw responseError(failure, undefined, requestId)
+          throw responseError(failure, undefined, requestId, null, this.now())
         }
         yield event
         if (event.type === 'response.completed') return
@@ -85,8 +114,9 @@ export class Responses {
       throw new PlanRequestError(undefined, 'stream_interrupted', undefined, requestId)
     } catch (error) {
       if (error instanceof PlanRequestError && error.code === 'plan_quota') {
-        // Brief retry suppression. ChatGPT determines when the actual limit resets.
-        this.quotaPause = { until: this.now() + 60_000, error, accessToken }
+        // Sin fecha de renovación, se pausa un minuto: ChatGPT decide cuándo vuelve el uso.
+        const until = error.retryAt ? Date.parse(error.retryAt) : this.now() + 60_000
+        this.quotaPause = { until, error }
       }
       throw error
     }
@@ -100,7 +130,7 @@ export class Responses {
     })
     if (!response.ok) {
       const body = await readJson(response, 64_000).then(object).catch(() => ({} as APIRecord))
-      throw responseError(body.error, response.status, response.headers.get('x-request-id'))
+      throw responseError(body.error, response.status, response.headers.get('x-request-id'), response.headers.get('retry-after'), this.now())
     }
     return response
   }
