@@ -281,6 +281,20 @@ export function updateSettings(settings: AssistantSettingsInput): Promise<Assist
   })
 }
 
+/** Empieza la conexión con ChatGPT: devuelve el enlace oficial de autorización de OpenAI. */
+export function startChatGPTConnect(): Promise<{ url: string }> {
+  return jsonRequest<{ url: string }>('/v1/connect/start', { method: 'POST' })
+}
+
+/** Termina la conexión con la dirección a la que volvió el navegador (http://127.0.0.1:1455/auth/callback?…). */
+export function finishChatGPTConnect(redirectUrl: string): Promise<AssistantStatus> {
+  return jsonRequest<AssistantStatus>('/v1/connect/finish', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ redirect_url: redirectUrl }),
+  })
+}
+
 /** Dispara la revisión semanal ahora. La salida es como `done`/`error` pero en JSON. */
 export async function runReview(): Promise<ReviewResult> {
   const data = await jsonRequest<Record<string, unknown>>('/v1/review/run', { method: 'POST' })

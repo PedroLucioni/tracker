@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { describe, expect, it, vi } from 'vitest'
 import { prepareMessages } from '../src/chat-input.js'
 import { Credentials } from '../src/credentials.js'
@@ -30,7 +31,9 @@ function events(text: string) {
     })
 }
 
-async function setup(connected = true, openai?: (payload: Record<string, unknown>) => Response | Promise<Response>) {
+type Extra = (url: URL, init?: RequestInit) => Response | Promise<Response> | undefined
+
+async function setup(connected = true, openai?: (payload: Record<string, unknown>) => Response | Promise<Response>, extra?: Extra) {
   const config = await fixture()
   const credentials = new Credentials(config.dataDir, config.key)
   if (connected) await credentials.write(registration())
@@ -70,6 +73,8 @@ async function setup(connected = true, openai?: (payload: Record<string, unknown
       expect(headers.get('authorization')).toBe('Bearer fake-access')
       return openai(JSON.parse(String(init!.body)))
     }
+    const handled = await extra?.(url, init)
+    if (handled) return handled
     throw new Error(`Unexpected mock path: ${url.pathname}`)
   })
   const service = await createService(config, http, () => now)
@@ -267,6 +272,60 @@ describe('Contrato de Tracker Assistant', () => {
     })
     http.mockResolvedValueOnce(new Response(imageBody, { headers: { 'Content-Type': 'image/jpeg' } }))
     await expect(prepare(signedUrl)).rejects.toMatchObject({ code: 'bad_request' })
+  })
+
+  it('connects ChatGPT from the app with the pasted loopback redirect', async () => {
+    const { publicKey, privateKey } = await generateKeyPair('RS256')
+    const jwk = { ...await exportJWK(publicKey), kid: 'fake-key', alg: 'RS256' }
+    let nonce = ''
+    let codes = 0
+    const { app, headers, credentials } = await setup(false, undefined, async (url, init) => {
+      if (url.href === 'https://auth.openai.com/.well-known/jwks.json') return Response.json({ keys: [jwk] })
+      if (url.href !== 'https://auth.openai.com/api/accounts/oauth/token') return undefined
+      const form = Object.fromEntries(init?.body as URLSearchParams)
+      expect(form).toMatchObject({ grant_type: 'authorization_code', redirect_uri: 'http://127.0.0.1:1455/auth/callback', client_id: 'oaiapp_tracker' })
+      if (form.code === 'used') return Response.json({ error: 'invalid_grant' }, { status: 400 })
+      codes++
+      const id_token = await new SignJWT({ nonce, email: 'example@example.invalid' })
+        .setProtectedHeader({ alg: 'RS256', kid: jwk.kid })
+        .setIssuedAt(now.getTime() / 1000).setExpirationTime(now.getTime() / 1000 + 3600)
+        .setIssuer('https://auth.openai.com').setAudience('oaiapp_tracker').setSubject('verified-user').sign(privateKey)
+      return Response.json({
+        id_token, scope: 'openid email offline_access resource.invoke chatgpt.tokens.use.direct', token_type: 'Bearer',
+        access_token: 'fake-access', expires_in: 3600, refresh_token: 'fake-refresh',
+      })
+    })
+    const post = (path: string, body?: unknown) => app.request(path, { method: 'POST', headers, body: body ? JSON.stringify(body) : undefined })
+
+    const early = await post('/v1/connect/finish', { redirect_url: 'http://127.0.0.1:1455/auth/callback?code=x&state=y' })
+    expect(early.status).toBe(400)
+    expect(await early.json()).toMatchObject({ code: 'bad_request', message: expect.stringContaining('venció') })
+
+    const start = async () => {
+      const { url } = await (await post('/v1/connect/start')).json()
+      const authorize = new URL(url)
+      expect(authorize.origin).toBe('https://auth.openai.com')
+      expect(authorize.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:1455/auth/callback')
+      nonce = authorize.searchParams.get('nonce')!
+      return authorize
+    }
+    let authorize = await start()
+    expect(authorize.searchParams.get('client_id')).toBe('dynamic_agent_client')
+    const state = authorize.searchParams.get('state')!
+    const wrong = await post('/v1/connect/finish', { redirect_url: `http://127.0.0.1:1455/auth/callback?code=c&state=other&client_id=oaiapp_tracker` })
+    expect(await wrong.json()).toMatchObject({ code: 'bad_request', message: expect.stringContaining('no corresponde') })
+    const expired = await post('/v1/connect/finish', { redirect_url: `http://127.0.0.1:1455/auth/callback?code=used&state=${state}&client_id=oaiapp_tracker` })
+    expect(await expired.json()).toMatchObject({ code: 'bad_request', message: expect.stringContaining('venció o ya se usó') })
+
+    // The retry reuses the client_id that the first registration issued.
+    authorize = await start()
+    expect(authorize.searchParams.get('client_id')).toBe('oaiapp_tracker')
+    const pasted = ` 127.0.0.1:1455/auth/callback?code=good&state=${authorize.searchParams.get('state')}&client_id=oaiapp_tracker `
+    const done = await post('/v1/connect/finish', { redirect_url: pasted })
+    expect(done.status).toBe(200)
+    expect(await done.json()).toMatchObject({ connected: true, account: { email: 'example@example.invalid' } })
+    expect(codes).toBe(1)
+    expect(await credentials.read()).toMatchObject({ clientId: 'oaiapp_tracker', subject: 'verified-user', tokens: { refreshToken: 'fake-refresh' } })
   })
 
   it('reads when ChatGPT usage resets from the error body or Retry-After', () => {

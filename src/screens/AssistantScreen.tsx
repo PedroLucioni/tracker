@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeE
 import { ArrowUp, ImagePlus, LoaderCircle, Settings, Sparkles, Square, TriangleAlert, X } from 'lucide-react'
 import { navigate } from '../app/router'
 import { AssistantBubble } from '../components/AssistantMessage'
+import { ChatGPTConnect } from '../components/ChatGPTConnect'
 import { Button, EmptyState, IconButton, Skeleton } from '../components/ui'
 import { MAX_CHAT_PHOTOS, uploadChatPhoto } from '../lib/assistant'
 import { useAssistantChat, type UiImage } from '../lib/assistantChat'
@@ -182,6 +183,13 @@ function ChatView({ chat }: { chat: ReturnType<typeof useAssistantChat> }) {
             </div>
           ) : null}
 
+          {blocker === 'not_connected' ? (
+            <section className="chatConnect" aria-labelledby="chat-connect-title">
+              <h2 id="chat-connect-title">El asistente no está conectado a ChatGPT</h2>
+              <ChatGPTConnect onConnected={() => void chat.refreshStatus()} />
+            </section>
+          ) : null}
+
           {messages.length ? (
             <ol className="chat__list" aria-label="Conversación">
               {messages.map((message, index) => <AssistantBubble key={message.id} message={message} canRetry={index === lastIndex && !busy && !blocker} onRetry={() => void chat.retry()} />)}
@@ -190,11 +198,6 @@ function ChatView({ chat }: { chat: ReturnType<typeof useAssistantChat> }) {
         </div>
       </div>
 
-      {blocker === 'not_connected' ? (
-        <Banner title="El asistente no está conectado a ChatGPT" action={<Button variant="secondary" onClick={() => void chat.refreshStatus()}>Volver a chequear</Button>}>
-          Falta conectarlo una sola vez: en la consola del servidor del asistente corré <code>conectar-ia</code> y seguí los pasos (guía en <code>docs/agent/ASSISTANT.md</code>).
-        </Banner>
-      ) : null}
       {blocker === 'plan_quota' ? (
         <Banner title="Se terminó el uso de ChatGPT por ahora" action={<Button variant="secondary" onClick={() => void chat.refreshStatus()}>Volver a chequear</Button>}>
           {formatQuotaReset(quota?.retryAt)

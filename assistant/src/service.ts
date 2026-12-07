@@ -3,9 +3,9 @@ import { Agent, type AgentEvent } from './agent.js'
 import type { Message } from './chat-input.js'
 import type { Config } from './config.js'
 import { Credentials, type Registration } from './credentials.js'
-import { AssistantError, invalid, notConnected } from './errors.js'
+import { AssistantError, invalid, notConnected, OAuthError } from './errors.js'
 import { withFileLock } from './files.js'
-import { OpenAIOAuth } from './oauth.js'
+import { OpenAIOAuth, planScope, readCallback, startAuthorization } from './oauth.js'
 import { Responses } from './responses.js'
 import { nextReview, StateStore } from './state.js'
 import { loadTools } from './tools.js'
@@ -128,7 +128,72 @@ export async function createService(config: Config, http: typeof fetch = fetch, 
     }
   }
 
-  return { status, settings, run, review }
+  // Conexión desde la app. OpenAI solo acepta volver a 127.0.0.1 para el uso del plan: la persona abre el
+  // enlace, autoriza, y pega en Tracker la dirección a la que volvió el navegador (que no carga).
+  const connectRedirect = 'http://127.0.0.1:1455/auth/callback'
+  const connectWindow = 15 * 60_000
+  let pending: { attempt: ReturnType<typeof startAuthorization>; expiresAt: number } | undefined
+  let retryClientId: string | undefined
+
+  const connectError = (error: unknown) => error instanceof OAuthError
+    ? new AssistantError('bad_request', error.message, 400)
+    : error
+
+  async function connectStart() {
+    const hostId = await credentials.hostId()
+    const previous = await credentials.read()
+    const attempt = startAuthorization(connectRedirect, hostId, previous, previous ? undefined : retryClientId)
+    pending = { attempt, expiresAt: now().getTime() + connectWindow }
+    return { url: attempt.url.href }
+  }
+
+  async function connectFinish(pasted: string) {
+    const current = pending
+    if (!current || current.expiresAt <= now().getTime()) {
+      pending = undefined
+      throw invalid('El intento de conexión venció. Tocá «Conectar ChatGPT» otra vez.')
+    }
+    let url: URL
+    try {
+      const text = pasted.trim()
+      url = new URL(/^https?:\/\//i.test(text) ? text : `http://${text}`)
+    } catch {
+      throw invalid('Pegá la dirección completa de la barra del navegador. Empieza con http://127.0.0.1:1455/auth/callback.')
+    }
+    try {
+      const callback = readCallback(url, current.attempt)
+      let registration
+      try {
+        registration = await oauth.exchange(current.attempt, callback)
+      } catch (error) {
+        if (error instanceof OAuthError && error.code === 'invalid_grant') {
+          // El primer registro ya emitió un client_id: el próximo intento lo reutiliza.
+          retryClientId = callback.clientId
+          pending = undefined
+          throw invalid('El código de ChatGPT venció o ya se usó. Tocá «Conectar ChatGPT» otra vez y pegá la nueva dirección enseguida.')
+        }
+        throw error
+      }
+      await credentials.lock(async () => {
+        const stored = await credentials.read()
+        const previous = current.attempt.previous
+        if (stored?.clientId !== previous?.clientId || stored?.subject !== previous?.subject) {
+          throw new OAuthError('session_changed', 'La conexión cambió mientras autorizabas. Volvé a intentarlo.')
+        }
+        await credentials.write(registration)
+      })
+      pending = undefined
+      retryClientId = undefined
+      if (!registration.scopes.includes(planScope)) {
+        throw invalid('ChatGPT identificó tu cuenta, pero no se aceptó el permiso para usar tu plan. Conectá de nuevo y aceptalo.')
+      }
+      return status()
+    } catch (error) {
+      throw connectError(error)
+    }
+  }
+
+  return { status, settings, run, review, connectStart, connectFinish }
 }
 
 export type Service = Awaited<ReturnType<typeof createService>>

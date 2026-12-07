@@ -169,7 +169,10 @@ Guardá y hacé clic en **Deploy**. En la opción B, hacelo en ambos recursos.
 En **Deployment Logs**, esperá a que termine la compilación. En **Runtime
 Logs**, podés consultar errores de arranque.
 
-## 5. Vinculá ChatGPT desde la terminal del asistente
+## 5. Vinculá ChatGPT
+
+Lo más simple es hacerlo desde la app: en **Asistente** tocá **Conectar ChatGPT** y seguí los pasos (ver
+[Conectá tu cuenta de ChatGPT](agent/ASSISTANT.md#conectá-tu-cuenta-de-chatgpt)). Si preferís la terminal:
 
 En Coolify abrí **Terminal → Filter targets**, elegí el contenedor en ejecución
 del servicio `assistant` o del recurso `tracker-assistant`. Si aparece un

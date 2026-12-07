@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { PlayCircle, Sparkles, Trash2 } from 'lucide-react'
+import { ChatGPTConnect } from './ChatGPTConnect'
 import { Button, ConfirmDialog, ErrorState, Field, SelectInput, Skeleton, Toast } from './ui'
 import {
   clearHistory, getStatus, isAssistantConfigured, NOT_CONFIGURED_MESSAGE, runReview, updateSettings,
@@ -107,7 +108,7 @@ export function AssistantSettingsCard() {
                   <div><dt>Revisión semanal</dt><dd>{nextRun ? `Próxima: ${nextRun}` : 'Sin programar'}{lastRun ? <><br />Última: {lastRun}{status.weekly_review.last_status === 'error' ? ' (con error)' : ''}</> : null}</dd></div>
                 </dl>
 
-                {!status.connected ? <p className="field__hint">Para conectarlo, en la consola del servidor del asistente corré <code>conectar-ia</code> y seguí los pasos (guía en <code>docs/agent/ASSISTANT.md</code>).</p> : null}
+                {!status.connected ? <ChatGPTConnect onConnected={(next) => { setStatus(next); setToast({ message: 'ChatGPT conectado', tone: 'success' }) }} /> : null}
 
                 <Field label="Modelo" hint="Los modelos que ofrece tu plan.">
                   <SelectInput value={status.model ?? ''} disabled={!models.length || saving} onChange={(event) => void changeModel(event.target.value)}>
