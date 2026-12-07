@@ -19,7 +19,7 @@ El Asistente usa el plan de ChatGPT de la persona dueña de Tracker, mediante **
 | `TOKEN_ENCRYPTION_KEY` | Clave secreta de 32 bytes aleatorios en base64. Usá la misma clave en tu computadora y en Coolify durante la conexión. |
 | `PORT` | Puerto interno, `8787` por defecto. |
 | `DATA_DIR` | Destino del volumen en el contenedor, `/data` por defecto. |
-| `TZ` | Zona horaria del proceso, `America/Argentina/Buenos_Aires` por defecto. El tope y la revisión siempre usan Buenos Aires. |
+| `TZ` | Zona horaria del proceso, `America/Argentina/Buenos_Aires` por defecto. La revisión semanal siempre usa Buenos Aires. |
 
 Podés generar la clave ejecutando este comando una vez en tu computadora. Guardá el resultado como secreto de Coolify y en el archivo local del paso siguiente.
 
@@ -65,7 +65,7 @@ Para una instalación que corre en tu computadora, `npm run connect` usa el mism
 
 ## Uso y revisión semanal
 
-- El servicio admite 100 pedidos por día por defecto. Podés cambiar el tope en Ajustes del Asistente. Se reinicia a medianoche en Buenos Aires. Cada pedido de chat o revisión que llega a la etapa de inferencia consume una unidad, incluso si ChatGPT devuelve un error. Las rondas de herramientas cuentan dentro del mismo pedido.
+- Tracker no pone un tope propio de mensajes: el único límite es el uso que da tu plan de ChatGPT. Cuando se termina, el chat muestra el aviso «Se terminó el uso de ChatGPT por ahora», con la hora de renovación si ChatGPT la informa, y se habilita solo cuando vuelve. Mientras tanto el servicio no manda más pedidos a ChatGPT.
 - La revisión se inicia los lunes a las 08:00 de Buenos Aires, con el servicio en marcha. Si se omitió el horario o falló la revisión, podés ejecutarla desde el Asistente. Si ya tenías una tarea equivalente programada en ChatGPT, dejá una sola programación para evitar dos revisiones. [Prompt de la revisión](WEEKLY_TASK_PROMPT.md)
 - Para poner un límite semanal del plan en ChatGPT, abrí **Settings → Usage**, buscá Tracker en el listado de límites por app, abrí **Manage limits** y guardá el porcentaje semanal que quieras asignarle. Si tu cuenta ofrece la opción de usar créditos después del límite, revisala en la misma pantalla. El límite de cinco horas para Plus se comparte con otras apps autorizadas. Ese límite de cinco horas no se aplica a Pro. [Administrar uso en ChatGPT](https://chatgpt.com/settings/usage) · [Reglas de uso por plan](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions#tracking-usage)
 

@@ -9,7 +9,7 @@ import { AssistantError, errorBody, invalid, publicError } from './errors.js'
 import { object } from './io.js'
 import type { Service } from './service.js'
 
-const settings = z.strictObject({ model: z.string().min(1).max(200).optional(), daily_cap: z.int().positive().optional() })
+const settings = z.object({ model: z.string().min(1).max(200).optional() })
 const authorizationError = () =>
   new AssistantError('unauthorized', 'Iniciá sesión en Tracker con la cuenta dueña para usar el asistente.', 401)
 
@@ -90,7 +90,7 @@ export function createApp(config: Config, service: Service, http: typeof fetch =
   app.get('/v1/status', async (context) => context.json(await service.status()))
   app.put('/v1/settings', async (context) => {
     const update = settings.safeParse(await context.req.json().catch(() => undefined))
-    if (!update.success) throw invalid('Enviá un modelo válido o un tope diario entero mayor que cero.')
+    if (!update.success) throw invalid('Enviá un modelo válido.')
     return context.json(await service.settings(update.data))
   })
   app.post(chatPath, async (context) => {

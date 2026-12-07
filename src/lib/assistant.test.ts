@@ -83,7 +83,8 @@ describe('interpretSseEvent', () => {
   })
 
   it('throws an AssistantError with the server code on `error`', () => {
-    expect(() => interpretSseEvent({ event: 'error', data: '{"code":"daily_cap","message":"Tope diario alcanzado"}' })).toThrowError(expect.objectContaining({ code: 'daily_cap', message: 'Tope diario alcanzado' }))
+    expect(() => interpretSseEvent({ event: 'error', data: '{"code":"plan_quota","message":"Sin uso","retry_at":"2026-12-07T18:30:00.000Z"}' })).toThrowError(expect.objectContaining({ code: 'plan_quota', message: 'Sin uso', retryAt: '2026-12-07T18:30:00.000Z' }))
+    expect(() => interpretSseEvent({ event: 'error', data: '{"code":"daily_cap","message":"Tope"}' })).toThrowError(expect.objectContaining({ code: 'upstream' }))
     expect(() => interpretSseEvent({ event: 'error', data: '{"code":"???"}' })).toThrowError(expect.objectContaining({ code: 'upstream' }))
   })
 
@@ -136,7 +137,7 @@ describe('assistant client', () => {
   })
 
   it('GET /v1/status sends the Supabase access token as Bearer', async () => {
-    const status = { connected: true, model: 'gpt-x', models: ['gpt-x'], daily: { used: 1, cap: 50 }, weekly_review: { next_run: '2026-12-07T11:00:00Z' } }
+    const status = { connected: true, model: 'gpt-x', models: ['gpt-x'], quota: null, weekly_review: { next_run: '2026-12-07T11:00:00Z' } }
     fetchMock.mockResolvedValue(new Response(JSON.stringify(status), { status: 200 }))
     await expect(getStatus()).resolves.toEqual(status)
     const [url, init] = fetchMock.mock.calls[0]
@@ -152,7 +153,7 @@ describe('assistant client', () => {
 
   it.each([
     [401, '{"code":"unauthorized","message":"No autorizado"}', 'unauthorized', 'No autorizado'],
-    [429, '{"code":"daily_cap","message":"Tope"}', 'daily_cap', 'Tope'],
+    [429, '{"code":"plan_quota","message":"Sin uso"}', 'plan_quota', 'Sin uso'],
     [400, '', 'bad_request', 'El asistente no pudo entender el pedido.'],
     [502, 'oops', 'upstream', 'El asistente tuvo un problema para responder. Probá de nuevo.'],
   ])('maps HTTP %i to an AssistantError', async (status, body, code, message) => {
@@ -166,13 +167,13 @@ describe('assistant client', () => {
   })
 
   it('PUT /v1/settings sends the JSON body', async () => {
-    fetchMock.mockResolvedValue(new Response('{"connected":true,"model":"m","models":["m"],"daily":{"used":0,"cap":10},"weekly_review":{"next_run":"x"}}', { status: 200 }))
-    const status = await updateSettings({ model: 'm', daily_cap: 10 })
-    expect(status.daily.cap).toBe(10)
+    fetchMock.mockResolvedValue(new Response('{"connected":true,"model":"m","models":["m"],"quota":null,"weekly_review":{"next_run":"x"}}', { status: 200 }))
+    const status = await updateSettings({ model: 'm' })
+    expect(status.model).toBe('m')
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('https://asistente.example.com/v1/settings')
     expect(init.method).toBe('PUT')
-    expect(JSON.parse(init.body)).toEqual({ model: 'm', daily_cap: 10 })
+    expect(JSON.parse(init.body)).toEqual({ model: 'm' })
   })
 
   it('runReview returns the done payload and throws on an error payload', async () => {

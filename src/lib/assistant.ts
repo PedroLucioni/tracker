@@ -10,7 +10,7 @@ import { compressImage, uploadMealPhoto } from './meals'
 // ---------------------------------------------------------------------------
 
 export type AssistantErrorCode =
-  | 'not_connected' | 'daily_cap' | 'plan_quota' | 'unauthorized' | 'upstream' | 'bad_request'
+  | 'not_connected' | 'plan_quota' | 'unauthorized' | 'upstream' | 'bad_request'
   /** Solo del cliente: falta VITE_ASSISTANT_URL. */
   | 'not_configured'
   /** Solo del cliente: no hubo respuesta (red caída, CORS, corte del stream). */
@@ -18,10 +18,13 @@ export type AssistantErrorCode =
 
 export class AssistantError extends Error {
   readonly code: AssistantErrorCode
-  constructor(code: AssistantErrorCode, message: string) {
+  /** ISO 8601: cuándo vuelve a haber uso de ChatGPT, si se sabe (solo `plan_quota`). */
+  readonly retryAt?: string
+  constructor(code: AssistantErrorCode, message: string, retryAt?: string) {
     super(message)
     this.name = 'AssistantError'
     this.code = code
+    if (retryAt) this.retryAt = retryAt
   }
 }
 
@@ -30,13 +33,13 @@ export interface AssistantStatus {
   account?: { email?: string; plan?: string }
   model: string | null
   models: string[]
-  daily: { used: number; cap: number }
+  /** Presente cuando ChatGPT avisó que se terminó el uso del plan. */
+  quota?: { message: string; retry_at?: string } | null
   weekly_review: { next_run: string; last_run?: string; last_status?: 'ok' | 'error' }
 }
 
 export interface AssistantSettingsInput {
   model?: string
-  daily_cap?: number
 }
 
 export interface ChatImagePayload {
@@ -90,8 +93,7 @@ export const NOT_CONFIGURED_MESSAGE = 'El asistente no está configurado en este
 
 const DEFAULT_ERROR_MESSAGES: Record<AssistantErrorCode, string> = {
   not_connected: 'El asistente todavía no está conectado a ChatGPT.',
-  daily_cap: 'Llegaste al tope diario de mensajes del asistente.',
-  plan_quota: 'Se agotó la cuota de tu plan de ChatGPT por ahora.',
+  plan_quota: 'Se terminó el uso de ChatGPT disponible en tu plan por ahora.',
   unauthorized: 'Tu sesión no es válida para el asistente. Volvé a iniciar sesión.',
   upstream: 'El asistente tuvo un problema para responder. Probá de nuevo.',
   bad_request: 'El asistente no pudo entender el pedido.',
@@ -99,7 +101,7 @@ const DEFAULT_ERROR_MESSAGES: Record<AssistantErrorCode, string> = {
   network: 'No se pudo conectar con el asistente. Revisá tu conexión.',
 }
 
-const SERVER_CODES: AssistantErrorCode[] = ['not_connected', 'daily_cap', 'plan_quota', 'unauthorized', 'upstream', 'bad_request']
+const SERVER_CODES: AssistantErrorCode[] = ['not_connected', 'plan_quota', 'unauthorized', 'upstream', 'bad_request']
 
 function asServerCode(value: unknown): AssistantErrorCode | null {
   return SERVER_CODES.includes(value as AssistantErrorCode) ? (value as AssistantErrorCode) : null
@@ -111,7 +113,8 @@ function errorFromPayload(payload: unknown, fallback: AssistantErrorCode): Assis
   const inner = data.error && typeof data.error === 'object' ? data.error as Record<string, unknown> : data
   const code = asServerCode(inner.code) ?? fallback
   const message = typeof inner.message === 'string' && inner.message.trim() ? inner.message : DEFAULT_ERROR_MESSAGES[code]
-  return new AssistantError(code, message)
+  const retryAt = typeof inner.retry_at === 'string' && !Number.isNaN(Date.parse(inner.retry_at)) ? inner.retry_at : undefined
+  return new AssistantError(code, message, retryAt)
 }
 
 function isAbort(cause: unknown): boolean {

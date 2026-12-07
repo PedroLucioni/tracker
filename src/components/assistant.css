@@ -105,8 +105,6 @@
 .settingsAssistant__grid dt { color: var(--text-muted); font-size: .74rem; font-weight: 700; }
 .settingsAssistant__grid dd { margin: 3px 0 0; font-weight: 700; overflow-wrap: anywhere; }
 .settingsAssistant__actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.settingsAssistant__cap { display: flex; align-items: flex-end; gap: 10px; }
-.settingsAssistant__cap .field { flex: 1; }
 @media (max-width: 560px) { .settingsAssistant__grid { grid-template-columns: 1fr; } .settingsAssistant__actions .button { width: 100%; } .chatBanner { flex-wrap: wrap; } .chatBanner .button { width: 100%; } .bubble { max-width: 90%; } }
 
 @media (prefers-reduced-motion: reduce) { .typing i { animation: none; opacity: .7; } }

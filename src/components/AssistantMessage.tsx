@@ -42,8 +42,7 @@ export function TypingIndicator() {
 
 const ERROR_TITLES: Record<string, string> = {
   not_connected: 'El asistente no está conectado',
-  daily_cap: 'Tope diario alcanzado',
-  plan_quota: 'Cuota del plan agotada',
+  plan_quota: 'Sin uso de ChatGPT disponible',
   unauthorized: 'Sesión no válida',
   network: 'Sin conexión con el asistente',
   upstream: 'El asistente no pudo responder',
