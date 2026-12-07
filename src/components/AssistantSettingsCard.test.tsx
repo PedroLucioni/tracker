@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   updateSettings: vi.fn(),
   runReview: vi.fn(),
   clearHistory: vi.fn(),
+  startChatGPTConnect: vi.fn(),
+  finishChatGPTConnect: vi.fn(),
 }))
 vi.mock('../lib/assistant', async (original) => ({ ...(await original<typeof import('../lib/assistant')>()), ...mocks }))
 
@@ -39,12 +41,20 @@ describe('AssistantSettingsCard', () => {
     expect(screen.getByRole('combobox', { name: /^Modelo/ })).toHaveValue('gpt-5')
   })
 
-  it('explains the not-connected state', async () => {
+  it('offers to connect ChatGPT when it is not connected and shows the account afterwards', async () => {
     mocks.getStatus.mockResolvedValue({ ...status, connected: false, account: undefined })
+    mocks.startChatGPTConnect.mockResolvedValue({ url: 'https://auth.openai.com/api/accounts/authorize?state=s' })
+    mocks.finishChatGPTConnect.mockResolvedValue(status)
     render(<AssistantSettingsCard />)
+    const user = userEvent.setup()
     expect(await screen.findByText('No conectado')).toBeInTheDocument()
-    expect(screen.getByText('conectar-ia')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Correr revisión ahora/ })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Conectar ChatGPT' }))
+    await user.type(await screen.findByLabelText(/Dirección del navegador/), 'http://127.0.0.1:1455/auth/callback?code=c')
+    await user.click(screen.getByRole('button', { name: 'Terminar conexión' }))
+    expect(await screen.findByText('ChatGPT conectado')).toBeInTheDocument()
+    expect(screen.getByText('Conectado a ChatGPT')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Conectar ChatGPT' })).not.toBeInTheDocument()
   })
 
   it('says so when the assistant is not configured, but still lets the history be cleared', async () => {

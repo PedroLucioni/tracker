@@ -10,6 +10,7 @@ import { object } from './io.js'
 import type { Service } from './service.js'
 
 const settings = z.object({ model: z.string().min(1).max(200).optional() })
+const connectFinish = z.object({ redirect_url: z.string().min(1).max(8192) })
 const authorizationError = () =>
   new AssistantError('unauthorized', 'Iniciá sesión en Tracker con la cuenta dueña para usar el asistente.', 401)
 
@@ -118,6 +119,12 @@ export function createApp(config: Config, service: Service, http: typeof fetch =
         clearInterval(heartbeat)
       }
     })
+  })
+  app.post('/v1/connect/start', async (context) => context.json(await service.connectStart()))
+  app.post('/v1/connect/finish', async (context) => {
+    const body = connectFinish.safeParse(await context.req.json().catch(() => undefined))
+    if (!body.success) throw invalid('Pegá la dirección completa a la que volvió el navegador.')
+    return context.json(await service.connectFinish(body.data.redirect_url))
   })
   app.post('/v1/review/run', async (context) => context.json(await service.review()))
   return app

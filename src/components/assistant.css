@@ -108,3 +108,17 @@
 @media (max-width: 560px) { .settingsAssistant__grid { grid-template-columns: 1fr; } .settingsAssistant__actions .button { width: 100%; } .chatBanner { flex-wrap: wrap; } .chatBanner .button { width: 100%; } .bubble { max-width: 90%; } }
 
 @media (prefers-reduced-motion: reduce) { .typing i { animation: none; opacity: .7; } }
+
+/* Conexión con ChatGPT desde la app */
+.gptConnect { display: grid; gap: 12px; text-align: left; }
+.gptConnect p { margin: 0; color: var(--text-muted); line-height: 1.55; }
+.gptConnect > .button { justify-self: start; }
+.gptConnect__steps { display: grid; gap: 10px; margin: 0; padding-left: 20px; line-height: 1.55; }
+.gptConnect__steps li > span { display: block; margin-bottom: 8px; }
+.gptConnect__steps .button { text-decoration: none; }
+.gptConnect__form { display: grid; gap: 10px; }
+.gptConnect__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.gptConnect__error { color: var(--danger, #ff6b6b) !important; font-weight: 600; }
+.chatConnect { width: 100%; max-width: 520px; margin: 12px auto 0; padding: 18px; border: 1px solid var(--border-subtle); border-radius: 18px; background: var(--surface-sunken); }
+.chatConnect h2 { margin: 0 0 10px; font: 800 1.1rem 'Manrope', sans-serif; }
+@media (max-width: 560px) { .gptConnect > .button, .gptConnect__actions .button, .gptConnect__steps .button { width: 100%; justify-content: center; } }

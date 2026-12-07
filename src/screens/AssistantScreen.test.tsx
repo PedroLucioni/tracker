@@ -18,11 +18,14 @@ const mocks = vi.hoisted(() => ({
   uploadChatPhoto: vi.fn(),
   getMealPhotoUrls: vi.fn(),
   removeMealPhotos: vi.fn(),
+  startChatGPTConnect: vi.fn(),
+  finishChatGPTConnect: vi.fn(),
 }))
 vi.mock('../lib/assistant', async (original) => ({
   ...(await original<typeof import('../lib/assistant')>()),
   isAssistantConfigured: mocks.isAssistantConfigured, getStatus: mocks.getStatus, loadHistory: mocks.loadHistory, saveMessage: mocks.saveMessage,
   streamChat: mocks.streamChat, signChatPhotos: mocks.signChatPhotos, uploadChatPhoto: mocks.uploadChatPhoto,
+  startChatGPTConnect: mocks.startChatGPTConnect, finishChatGPTConnect: mocks.finishChatGPTConnect,
 }))
 vi.mock('../lib/meals', async (original) => ({ ...(await original<typeof import('../lib/meals')>()), getMealPhotoUrls: mocks.getMealPhotoUrls, removeMealPhotos: mocks.removeMealPhotos }))
 
@@ -102,18 +105,30 @@ describe('AssistantScreen states', () => {
     expect(await screen.findByText('Venís bien.')).toBeInTheDocument()
   })
 
-  it('tells the user to run conectar-ia when the assistant is not connected, and blocks the input', async () => {
+  it('connects ChatGPT from the chat by pasting the redirect address, and unlocks the input', async () => {
     mocks.getStatus.mockResolvedValue({ ...okStatus, connected: false })
+    mocks.startChatGPTConnect.mockResolvedValue({ url: 'https://auth.openai.com/api/accounts/authorize?state=s' })
     render(<AssistantScreen />)
+    const user = userEvent.setup()
     expect(await screen.findByText('El asistente no está conectado a ChatGPT')).toBeInTheDocument()
-    expect(screen.getByText('conectar-ia')).toBeInTheDocument()
-    expect(screen.getByText('docs/agent/ASSISTANT.md')).toBeInTheDocument()
     expect(screen.getByLabelText('Mensaje')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Adjuntar foto' })).toBeDisabled()
-    // Reintenta el chequeo de estado.
+
+    await user.click(screen.getByRole('button', { name: 'Conectar ChatGPT' }))
+    expect(await screen.findByRole('link', { name: 'Abrir ChatGPT' })).toHaveAttribute('href', 'https://auth.openai.com/api/accounts/authorize?state=s')
+    expect(screen.getByText(/no puede abrir 127.0.0.1/)).toBeInTheDocument()
+
+    mocks.finishChatGPTConnect.mockRejectedValueOnce(new AssistantError('bad_request', 'El retorno no corresponde a este intento de conexión.'))
+    await user.type(screen.getByLabelText(/Dirección del navegador/), 'http://127.0.0.1:1455/auth/callback?code=c&state=x')
+    await user.click(screen.getByRole('button', { name: 'Terminar conexión' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('no corresponde')
+
+    mocks.finishChatGPTConnect.mockResolvedValueOnce(okStatus)
     mocks.getStatus.mockResolvedValue(okStatus)
-    await userEvent.click(screen.getByRole('button', { name: 'Volver a chequear' }))
+    await user.click(screen.getByRole('button', { name: 'Terminar conexión' }))
     await waitFor(() => expect(screen.getByLabelText('Mensaje')).toBeEnabled())
+    expect(mocks.finishChatGPTConnect).toHaveBeenLastCalledWith('http://127.0.0.1:1455/auth/callback?code=c&state=x')
+    expect(screen.queryByText('El asistente no está conectado a ChatGPT')).not.toBeInTheDocument()
   })
 
   it('blocks sending while the ChatGPT usage is exhausted and says when it renews', async () => {

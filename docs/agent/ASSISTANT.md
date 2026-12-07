@@ -29,6 +29,17 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 
 ## Conectá tu cuenta de ChatGPT
 
+### Desde la app (recomendado)
+
+1. En Tracker abrí **Asistente** o **Ajustes → Asistente** y tocá **Conectar ChatGPT**.
+2. Tocá **Abrir ChatGPT**, entrá con tu cuenta y aceptá el permiso para usar tu plan.
+3. Al terminar, el navegador intenta volver a `http://127.0.0.1:1455/auth/callback?code=…` y muestra que no puede abrir la página. Es lo esperado: para el uso del plan, OpenAI solo acepta volver a `127.0.0.1`.
+4. Copiá la dirección completa de la barra, pegala en **Dirección del navegador** y tocá **Terminar conexión**. Tenés 15 minutos desde que tocaste **Conectar ChatGPT**.
+
+El servidor del asistente cambia el código por la sesión, la cifra con `TOKEN_ENCRYPTION_KEY` y la guarda en `/data`. Solo la cuenta dueña (`OWNER_USER_ID`) puede iniciar o terminar la conexión. Si este camino falla, usá el de la terminal.
+
+### Desde la terminal
+
 OpenAI indica completar OAuth en la computadora que abre el navegador y transferir la sesión protegida al VPS por SSH. La dirección `127.0.0.1` en el navegador apunta a tu computadora. [Guía oficial para VMs propias](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms) · [Registro y autorización](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
 
 1. En Coolify, abrí la pestaña **Terminal** de la aplicación del asistente. Ejecutá `conectar-ia preparar-vm`. Copiá el identificador `urn:uuid:…` que muestra. La sesión cifrada que prepares queda vinculada a ese servidor.
