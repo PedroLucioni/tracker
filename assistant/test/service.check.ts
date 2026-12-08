@@ -251,6 +251,17 @@ describe('Contrato de Tracker Assistant', () => {
     expect(events(await (await chat(body)).text())).toMatchObject([{ event: 'error', data: { code: 'not_connected' } }])
   })
 
+  it('accepts a complete JSON response when ChatGPT does not stream', async () => {
+    const body = { messages: [{ role: 'user', content: 'Hola' }] }
+    const message = { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Hola, Pedro' }] }
+    const { chat } = await setup(true, () => Response.json({ object: 'response', status: 'completed', output: [message] }))
+    const sent = events(await (await chat(body)).text())
+    expect(sent[0]).toMatchObject({ event: 'delta', data: { text: 'Hola, Pedro' } })
+    expect(sent.at(-1)).toMatchObject({ event: 'done', data: { message: { content: 'Hola, Pedro' } } })
+    const failed = await setup(true, () => Response.json({ object: 'response', status: 'failed', error: { code: 'usage_limit_reached' } }))
+    expect(events(await (await failed.chat(body)).text()).at(-1)).toMatchObject({ event: 'error', data: { code: 'plan_quota' } })
+  })
+
   it('rejects unrelated paths, invalid content types and streamed photos over 10 MB', async () => {
     const { config, photoPath, signedUrl } = await setup(false)
     const signal = AbortSignal.timeout(6000)

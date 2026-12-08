@@ -108,7 +108,8 @@ export class Responses {
         signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
       })
       const requestId = response.headers.get('x-request-id')
-      for await (const event of parseSse(response)) {
+      const contentType = response.headers.get('content-type') ?? 'sin content-type'
+      for await (const event of events(response, contentType)) {
         if (event.type === 'response.failed' || event.type === 'response.incomplete' || event.type === 'error') {
           const failure = event.response ? object(event.response).error : event.error ?? event
           throw responseError(failure, undefined, requestId, null, this.now())
@@ -116,7 +117,7 @@ export class Responses {
         yield event
         if (event.type === 'response.completed') return
       }
-      throw new PlanRequestError(undefined, 'stream_interrupted', undefined, requestId)
+      throw new PlanRequestError(response.status, 'stream_interrupted', contentType, requestId)
     } catch (error) {
       if (error instanceof PlanRequestError && error.code === 'plan_quota') {
         // Sin fecha de renovación, se pausa un minuto: ChatGPT decide cuándo vuelve el uso.
@@ -141,11 +142,27 @@ export class Responses {
   }
 }
 
-async function* parseSse(response: Response) {
-  if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
-    await response.body?.cancel()
-    throw new PlanRequestError(response.status, 'expected_stream', undefined, response.headers.get('x-request-id'))
+/**
+ * Eventos de la respuesta. ChatGPT puede contestar con el objeto completo en JSON aunque se pida
+ * `stream: true`; en ese caso se lo trata como un único `response.completed` (o su falla).
+ */
+async function* events(response: Response, contentType: string): AsyncGenerator<APIRecord> {
+  if (!contentType.includes('json')) {
+    yield* parseSse(response)
+    return
   }
+  const body = object(await readJson(response, 5_000_000))
+  if (body.error && body.object !== 'response') {
+    yield { type: 'error', error: body.error }
+    return
+  }
+  const status = body.status
+  if (status === 'failed' || status === 'incomplete') yield { type: `response.${status}`, response: body }
+  else yield { type: 'response.completed', response: body }
+}
+
+async function* parseSse(response: Response) {
+  if (!response.body) throw new PlanRequestError(response.status, 'expected_stream', undefined, response.headers.get('x-request-id'))
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
