@@ -42,6 +42,11 @@ export class PlanRequestError extends AssistantError {
     retryAt?: string,
   ) {
     super(...planErrorDetails(providerStatus, providerCode))
+    if (this.code === 'upstream' && (providerStatus || providerCode)) {
+      // El detalle técnico ayuda a saber qué rechazó ChatGPT sin abrir los logs del servidor.
+      const detail = [providerStatus, providerCode, providerParam && `campo ${providerParam}`].filter(Boolean).join(', ')
+      this.message += ` (detalle: ${detail})`
+    }
     if (this.code === 'plan_quota' && retryAt) this.retryAt = retryAt
   }
 }
