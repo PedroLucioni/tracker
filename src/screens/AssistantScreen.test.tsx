@@ -157,7 +157,9 @@ describe('AssistantScreen states', () => {
     ])
     mocks.getMealPhotoUrls.mockResolvedValue({ 'user-1/a.jpg': 'https://signed/a.jpg' })
     render(<AssistantScreen />)
-    expect(await screen.findByText('Registré: milanesa con ensalada (780 kcal)')).toBeInTheDocument()
+    // Historial viejo ("Registré: …") y nuevo ("título · detalle") se muestran igual: título del paso + detalle.
+    expect(await screen.findByText('milanesa con ensalada (780 kcal)')).toBeInTheDocument()
+    expect(screen.getAllByText('Registré la comida').length).toBeGreaterThan(0)
     expect(screen.getByText('780 kcal').tagName).toBe('STRONG')
     expect(screen.getAllByRole('listitem').some((item) => item.textContent === 'milanesa')).toBe(true)
     expect(await screen.findByRole('img', { name: 'Foto adjunta' })).toHaveAttribute('src', 'https://signed/a.jpg')
@@ -195,21 +197,22 @@ describe('AssistantScreen sending', () => {
     expect(mocks.streamChat.mock.calls[0][0].messages.map((message: { content: string }) => message.content)).toEqual(['Antes', 'Respuesta previa', 'Comí milanesa con ensalada'])
 
     // Escribiendo + botón Detener mientras dura el turno.
-    expect(screen.getByRole('status', { name: 'El asistente está escribiendo' })).toBeInTheDocument()
+    expect(screen.getByText('Pensando…')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Detener' })).toBeInTheDocument()
 
-    stream.push({ type: 'tool', id: 't1', name: 'log_meal', status: 'start', summary: 'Registrando comida' })
-    expect(await screen.findByText('Registrando comida')).toBeInTheDocument()
-    stream.push({ type: 'tool', id: 't1', name: 'log_meal', status: 'done', summary: 'Registré: milanesa con ensalada (780 kcal)' })
-    expect(await screen.findByText('Registré: milanesa con ensalada (780 kcal)')).toBeInTheDocument()
+    stream.push({ type: 'tool', id: 't1', name: 'log_meal', status: 'start', summary: 'Registrando la comida · milanesa con ensalada (780 kcal)' })
+    expect(await screen.findByText('Registrando la comida…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Registrando la comida/ })).toHaveAttribute('aria-expanded', 'true')
+    stream.push({ type: 'tool', id: 't1', name: 'log_meal', status: 'done', summary: 'Registré la comida · milanesa con ensalada (780 kcal)' })
+    expect((await screen.findAllByText('Registré la comida')).length).toBeGreaterThan(0)
     stream.push({ type: 'delta', text: 'Anotado, ' })
     stream.push({ type: 'delta', text: '**780 kcal**.' })
     expect((await screen.findByText('780 kcal')).tagName).toBe('STRONG')
-    stream.push(done('Anotado, **780 kcal**.', [{ name: 'log_meal', summary: 'Registré: milanesa con ensalada (780 kcal)' }]))
+    stream.push(done('Anotado, **780 kcal**.', [{ name: 'log_meal', summary: 'Registré la comida · milanesa con ensalada (780 kcal)' }]))
     stream.finish()
 
     await waitFor(() => expect(mocks.saveMessage).toHaveBeenCalledTimes(2))
-    expect(mocks.saveMessage).toHaveBeenLastCalledWith({ role: 'assistant', content: 'Anotado, **780 kcal**.', tools: [{ name: 'log_meal', summary: 'Registré: milanesa con ensalada (780 kcal)' }] })
+    expect(mocks.saveMessage).toHaveBeenLastCalledWith({ role: 'assistant', content: 'Anotado, **780 kcal**.', tools: [{ name: 'log_meal', summary: 'Registré la comida · milanesa con ensalada (780 kcal)' }] })
     expect(await screen.findByRole('button', { name: 'Enviar' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Detener' })).not.toBeInTheDocument()
     expect(mocks.getStatus.mock.calls.length).toBeGreaterThanOrEqual(2) // refresca el uso diario

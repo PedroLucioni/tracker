@@ -10,6 +10,9 @@ export interface UiTool {
   name: string
   status: ToolStatus
   summary: string
+  /** Solo en el turno en vivo: para mostrar cuánto tardó cada paso. */
+  startedAt?: number
+  endedAt?: number
 }
 
 export interface UiImage {
@@ -29,6 +32,9 @@ export interface UiMessage {
   error?: { code: AssistantErrorCode; message: string }
   /** false hasta confirmar el insert en chat_messages (solo mensajes del usuario). */
   persisted: boolean
+  /** Solo en el turno en vivo: cuándo empezó y terminó de trabajar el asistente. */
+  startedAt?: number
+  finishedAt?: number
 }
 
 export type Blocker = 'not_connected' | 'plan_quota' | null
@@ -147,7 +153,7 @@ export function useAssistantChat() {
       let userMessage = messagesRef.current.find((message) => message.id === userMessageId)
       if (!userMessage) return
 
-      commit((current) => [...current.filter((message) => message.state !== 'error'), { id: assistantId, role: 'assistant', content: '', images: [], tools: [], state: 'streaming', persisted: false }])
+      commit((current) => [...current.filter((message) => message.state !== 'error'), { id: assistantId, role: 'assistant', content: '', images: [], tools: [], state: 'streaming', persisted: false, startedAt: Date.now() }])
 
       if (!userMessage.persisted) {
         try {
@@ -179,8 +185,10 @@ export function useAssistantChat() {
         } else if (event.type === 'tool') {
           patch(assistantId, (message) => {
             const known = message.tools.some((tool) => tool.id === event.id)
+            const at = Date.now()
             const tool: UiTool = { id: event.id, name: event.name, status: event.status, summary: event.summary }
-            return { tools: known ? message.tools.map((item) => item.id === event.id ? { ...item, ...tool, summary: tool.summary || item.summary } : item) : [...message.tools, tool] }
+            if (event.status !== 'start') tool.endedAt = at
+            return { tools: known ? message.tools.map((item) => item.id === event.id ? { ...item, ...tool, summary: tool.summary || item.summary } : item) : [...message.tools, { ...tool, startedAt: at }] }
           })
         } else {
           done = true
@@ -188,9 +196,9 @@ export function useAssistantChat() {
           const finished = messagesRef.current.find((message) => message.id === assistantId)
           const doneTools = event.tools.length ? event.tools : (finished?.tools ?? []).filter((tool) => tool.status === 'done').map(({ name, summary }) => ({ name, summary }))
           patch(assistantId, (message) => ({
-            content: finalContent, state: 'done' as const,
+            content: finalContent, state: 'done' as const, finishedAt: Date.now(),
             // Se conservan los chips con estado; si el stream no los trajo, salen de `done.tools`.
-            tools: message.tools.length ? message.tools.map((tool) => tool.status === 'start' ? { ...tool, status: 'done' as const } : tool) : doneTools.map((tool, index) => ({ id: `${assistantId}-${index}`, name: tool.name, summary: tool.summary, status: 'done' as const })),
+            tools: message.tools.length ? message.tools.map((tool) => tool.status === 'start' ? { ...tool, status: 'done' as const, endedAt: Date.now() } : tool) : doneTools.map((tool, index) => ({ id: `${assistantId}-${index}`, name: tool.name, summary: tool.summary, status: 'done' as const })),
           }))
           try {
             const saved = await saveMessage({ role: 'assistant', content: finalContent, tools: doneTools })
@@ -206,7 +214,7 @@ export function useAssistantChat() {
       if (isAbort(cause) || controller.signal.aborted) {
         const partial = messagesRef.current.find((message) => message.id === assistantId)
         if (partial && partial.content.trim()) {
-          patch(assistantId, { state: 'stopped' })
+          patch(assistantId, { state: 'stopped', finishedAt: Date.now() })
           void saveMessage({ role: 'assistant', content: partial.content, tools: partial.tools.filter((tool) => tool.status === 'done').map(({ name, summary }) => ({ name, summary })) })
             .then((saved) => { if (mountedRef.current) patch(assistantId, { id: saved.id, persisted: true }) })
             .catch(() => undefined)
@@ -217,7 +225,7 @@ export function useAssistantChat() {
         const error = errorOf(cause)
         if (error.code === 'not_connected' || error.code === 'plan_quota') setBlockedByError(error.code)
         if (error.code === 'plan_quota') setQuotaError({ message: error.message, retryAt: cause instanceof AssistantError ? cause.retryAt : undefined })
-        patch(assistantId, { state: 'error', error })
+        patch(assistantId, { state: 'error', error, finishedAt: Date.now() })
       }
     } finally {
       if (abortRef.current === controller) abortRef.current = null

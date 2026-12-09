@@ -1,26 +1,10 @@
-import { AlertTriangle, Check, ImageOff, LoaderCircle, RotateCcw, Sparkles, Square } from 'lucide-react'
-import type { UiImage, UiMessage, UiTool } from '../lib/assistantChat'
+import { useState } from 'react'
+import { Check, Copy, ImageOff, RotateCcw, Sparkles, Square } from 'lucide-react'
+import type { UiImage, UiMessage } from '../lib/assistantChat'
+import { AgentActivity } from './AgentActivity'
 import { Button } from './ui'
 import { AssistantMarkdown } from './AssistantMarkdown'
 import './assistant.css'
-
-function toolLabel(tool: UiTool): string {
-  if (tool.summary) return tool.summary
-  const name = tool.name.replace(/_/g, ' ').trim() || 'una herramienta'
-  return tool.status === 'error' ? `No pude usar ${name}` : `Trabajando en ${name}…`
-}
-
-export function ToolChip({ tool }: { tool: UiTool }) {
-  const Icon = tool.status === 'done' ? Check : tool.status === 'error' ? AlertTriangle : LoaderCircle
-  const stateLabel = tool.status === 'done' ? 'Listo' : tool.status === 'error' ? 'Error' : 'En curso'
-  return (
-    <li className={`toolChip toolChip--${tool.status}`}>
-      <Icon size={14} aria-hidden="true" className={tool.status === 'start' ? 'spin' : undefined} />
-      <span className="srOnly">{stateLabel}: </span>
-      <span>{toolLabel(tool)}</span>
-    </li>
-  )
-}
 
 function Thumbnails({ images }: { images: UiImage[] }) {
   return (
@@ -36,8 +20,30 @@ function Thumbnails({ images }: { images: UiImage[] }) {
   )
 }
 
-export function TypingIndicator() {
-  return <span className="typing" role="status" aria-label="El asistente está escribiendo"><i /><i /><i /></span>
+export function TypingIndicator({ label = 'Pensando' }: { label?: string }) {
+  return (
+    <span className="thinking" role="status">
+      <Sparkles size={14} aria-hidden="true" className="thinking__icon" />
+      <span className="shimmerText">{label}…</span>
+    </span>
+  )
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  if (typeof navigator === 'undefined' || !navigator.clipboard) return null
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    } catch { /* sin permiso de portapapeles */ }
+  }
+  return (
+    <button type="button" className={`msgAction ${copied ? 'is-done' : ''}`} aria-label={copied ? 'Copiado' : 'Copiar respuesta'} title={copied ? 'Copiado' : 'Copiar'} onClick={() => void copy()}>
+      {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+    </button>
+  )
 }
 
 const ERROR_TITLES: Record<string, string> = {
@@ -51,16 +57,20 @@ const ERROR_TITLES: Record<string, string> = {
 
 export function AssistantBubble({ message, onRetry, canRetry }: { message: UiMessage; onRetry?: () => void; canRetry?: boolean }) {
   const isUser = message.role === 'user'
-  const waiting = message.state === 'streaming' && !message.content && !message.tools.some((tool) => tool.status === 'start')
+  const streaming = message.state === 'streaming'
+  const working = message.tools.some((tool) => tool.status === 'start')
+  const waiting = streaming && !message.content && !working
+  const elapsed = message.startedAt && message.finishedAt ? message.finishedAt - message.startedAt : undefined
+  const classes = ['bubble', `bubble--${isUser ? 'user' : 'assistant'}`, message.state === 'error' ? 'bubble--error' : '', streaming && message.content ? 'bubble--streaming' : '']
   return (
     <li className={`bubbleRow bubbleRow--${isUser ? 'user' : 'assistant'}`}>
-      {isUser ? null : <span className="bubbleAvatar" aria-hidden="true"><Sparkles size={15} /></span>}
-      <div className={`bubble bubble--${isUser ? 'user' : 'assistant'} ${message.state === 'error' ? 'bubble--error' : ''}`}>
+      {isUser ? null : <span className={`bubbleAvatar ${streaming ? 'is-working' : ''}`} aria-hidden="true"><Sparkles size={15} /></span>}
+      <div className={classes.filter(Boolean).join(' ')}>
         <span className="srOnly">{isUser ? 'Vos' : 'Asistente'}: </span>
         {message.images.length ? <Thumbnails images={message.images} /> : null}
-        {message.tools.length ? <ul className="toolChips" aria-label="Acciones del asistente">{message.tools.map((tool) => <ToolChip key={tool.id} tool={tool} />)}</ul> : null}
+        {message.tools.length ? <AgentActivity tools={message.tools} streaming={streaming} elapsed={elapsed} /> : null}
         {message.content ? (isUser ? <p className="bubble__text">{message.content}</p> : <AssistantMarkdown text={message.content} />) : null}
-        {waiting ? <TypingIndicator /> : null}
+        {waiting ? <TypingIndicator label={message.tools.length ? 'Armando la respuesta' : 'Pensando'} /> : null}
         {message.state === 'stopped' ? <small className="bubble__note"><Square size={10} aria-hidden="true" /> Detenido</small> : null}
         {message.state === 'error' && message.error ? (
           <div className="bubbleError" role="alert">
@@ -68,6 +78,9 @@ export function AssistantBubble({ message, onRetry, canRetry }: { message: UiMes
             <p>{message.error.message}</p>
             {canRetry && onRetry ? <Button variant="secondary" onClick={onRetry}><RotateCcw size={16} aria-hidden="true" />Reintentar</Button> : null}
           </div>
+        ) : null}
+        {!isUser && message.content && (message.state === 'done' || message.state === 'stopped') ? (
+          <div className="msgActions"><CopyButton text={message.content} /></div>
         ) : null}
       </div>
     </li>
