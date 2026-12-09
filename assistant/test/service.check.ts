@@ -7,7 +7,7 @@ import { createApp } from '../src/http.js'
 import { createService } from '../src/service.js'
 import { resetTime } from '../src/responses.js'
 import { nextReview, scheduledSlot } from '../src/state.js'
-import { loadTools, openApiTools } from '../src/tools.js'
+import { loadTools, openApiTools, toolLabel } from '../src/tools.js'
 import { completed, fixture, now, registration, upstreamStream } from './fixtures.js'
 
 const schema = JSON.parse(await readFile(new URL('../assets/tracker-openapi.json', import.meta.url), 'utf8'))
@@ -209,13 +209,13 @@ describe('Contrato de Tracker Assistant', () => {
     expect(response.headers.get('x-accel-buffering')).toBe('no')
     expect(response.headers.get('cache-control')).toBe('no-store, no-transform')
     expect(events(await response.text())).toEqual([
-      { event: 'tool', data: { id: 'call-1', name: 'log_meal', status: 'start', summary: 'Consultando Tracker.' } },
-      { event: 'tool', data: { id: 'call-1', name: 'log_meal', status: 'done', summary: 'Registré: Milanesa (780 kcal)' } },
+      { event: 'tool', data: { id: 'call-1', name: 'log_meal', status: 'start', summary: 'Registrando la comida · Milanesa (780 kcal)' } },
+      { event: 'tool', data: { id: 'call-1', name: 'log_meal', status: 'done', summary: 'Registré la comida · Milanesa (780 kcal)' } },
       { event: 'delta', data: { text: 'Registré ' } },
       { event: 'delta', data: { text: 'tu comida.' } },
       { event: 'done', data: {
         message: { role: 'assistant', content: 'Registré tu comida.' },
-        tools: [{ name: 'log_meal', summary: 'Registré: Milanesa (780 kcal)' }],
+        tools: [{ name: 'log_meal', summary: 'Registré la comida · Milanesa (780 kcal)' }],
       } },
     ])
     expect(round).toBe(2)
@@ -249,6 +249,14 @@ describe('Contrato de Tracker Assistant', () => {
       .toMatchObject({ quota: { retry_at: retryAt, message: expect.stringContaining('chatgpt.com/settings/usage') } })
     const { chat } = await setup(false)
     expect(events(await (await chat(body)).text())).toMatchObject([{ event: 'error', data: { code: 'not_connected' } }])
+  })
+
+  it('describes each tool with its own words and the dates it asked for', () => {
+    expect(toolLabel('list_meals', { from: '2026-12-01', to: '2026-12-07' }, 'running')).toBe('Buscando tus comidas · del 1 al 7 dic')
+    expect(toolLabel('list_workouts', { from: '2026-11-30', to: '2026-12-06' }, 'done')).toBe('Revisé tus entrenamientos · del 30 nov al 6 dic')
+    expect(toolLabel('get_meal_plan', { week_start: '2026-12-07' }, 'done')).toBe('Revisé tu plan de comidas · semana del 7 dic')
+    expect(toolLabel('list_goals', {}, 'done')).toBe('Revisé tus objetivos')
+    expect(toolLabel('unknown', {}, 'running')).toBe('Consultando Tracker')
   })
 
   it('accepts a complete JSON response when ChatGPT does not stream', async () => {

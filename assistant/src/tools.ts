@@ -78,24 +78,74 @@ export type ToolSummary = { name: string; summary: string }
 export type ToolEvent = ToolSummary & { id: string; status: 'start' | 'done' | 'error' }
 export type Tools = ReturnType<typeof openApiTools>
 
-const savedSummaries: Record<string, string> = {
-  log_goal: 'Registré el avance del objetivo.',
-  log_workout: 'Registré la sesión de entrenamiento.',
-  upsert_training_plan: 'Guardé el plan de entrenamiento.',
-  upsert_meal_plan: 'Guardé el plan de comidas.',
-  save_weekly_review: 'Guardé la revisión semanal.',
-  create_goal: 'Creé el objetivo.',
-  delete_meal_log: 'Eliminé el registro de comida.',
-  delete_workout: 'Eliminé la sesión de entrenamiento.',
+// Qué está haciendo y qué hizo cada herramienta, en palabras de la app. El detalle va después de " · ".
+const labels: Record<string, [running: string, done: string]> = {
+  get_overview: ['Mirando tu resumen general', 'Revisé tu resumen general'],
+  list_goals: ['Revisando tus objetivos', 'Revisé tus objetivos'],
+  get_goal_history: ['Buscando el historial del objetivo', 'Revisé el historial del objetivo'],
+  get_metrics: ['Calculando tu cumplimiento', 'Calculé tu cumplimiento'],
+  get_training_plan: ['Buscando tu plan de entrenamiento', 'Revisé tu plan de entrenamiento'],
+  list_workouts: ['Buscando tus entrenamientos', 'Revisé tus entrenamientos'],
+  get_meal_plan: ['Buscando tu plan de comidas', 'Revisé tu plan de comidas'],
+  list_meals: ['Buscando tus comidas', 'Revisé tus comidas'],
+  get_weekly_review: ['Leyendo la revisión semanal', 'Leí la revisión semanal'],
+  log_goal: ['Registrando el avance del objetivo', 'Registré el avance del objetivo'],
+  create_goal: ['Creando el objetivo', 'Creé el objetivo'],
+  log_workout: ['Registrando el entrenamiento', 'Registré el entrenamiento'],
+  log_meal: ['Registrando la comida', 'Registré la comida'],
+  upsert_training_plan: ['Guardando el plan de entrenamiento', 'Guardé el plan de entrenamiento'],
+  upsert_meal_plan: ['Guardando el plan de comidas', 'Guardé el plan de comidas'],
+  save_weekly_review: ['Guardando la revisión semanal', 'Guardé la revisión semanal'],
+  delete_meal_log: ['Borrando el registro de comida', 'Eliminé el registro de comida'],
+  delete_workout: ['Borrando el entrenamiento', 'Eliminé el entrenamiento'],
 }
 
-function summaryFor(operation: Operation, input: Record<string, unknown>) {
-  const name = operation.definition.name
-  if (name === 'log_meal' && typeof input.description === 'string') {
-    const kcal = typeof input.kcal === 'number' ? ` (${input.kcal} kcal)` : ''
-    return `Registré: ${input.description.replace(/\s+/g, ' ').slice(0, 85)}${kcal}`
+const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+
+/** "2026-12-07" → [7, "dic"]. */
+function day(value: unknown): [number, string] | undefined {
+  const match = typeof value === 'string' ? /^\d{4}-(\d{2})-(\d{2})$/.exec(value) : null
+  const month = match ? months[Number(match[1]) - 1] : undefined
+  return match && month ? [Number(match[2]), month] : undefined
+}
+
+function range(from: unknown, to: unknown) {
+  const [start, end] = [day(from), day(to)]
+  if (start && end) {
+    if (start[0] === end[0] && start[1] === end[1]) return `el ${start[0]} ${start[1]}`
+    return start[1] === end[1] ? `del ${start[0]} al ${end[0]} ${end[1]}` : `del ${start.join(' ')} al ${end.join(' ')}`
   }
-  return (Object.hasOwn(savedSummaries, name) ? savedSummaries[name] : undefined) ?? 'Consulté los datos de Tracker.'
+  if (start) return `desde el ${start.join(' ')}`
+  if (end) return `hasta el ${end.join(' ')}`
+}
+
+const clip = (value: string, size = 70) => {
+  const text = value.replace(/\s+/g, ' ').trim()
+  return text.length > size ? `${text.slice(0, size - 1)}…` : text
+}
+
+function detailFor(name: string, input: Record<string, unknown>) {
+  const text = (key: string) => typeof input[key] === 'string' && input[key] ? clip(input[key] as string) : undefined
+  const week = day(input.week_start)
+  switch (name) {
+    case 'list_workouts': case 'list_meals': return range(input.from, input.to)
+    case 'get_training_plan': case 'get_meal_plan': case 'get_weekly_review': case 'upsert_training_plan':
+    case 'upsert_meal_plan': case 'save_weekly_review':
+      return week ? `semana del ${week.join(' ')}` : undefined
+    case 'get_goal_history': case 'create_goal': case 'log_goal': return text('title')
+    case 'log_meal': {
+      const kcal = typeof input.kcal === 'number' ? ` (${Math.round(input.kcal)} kcal)` : ''
+      const description = text('description')
+      return description ? `${description}${kcal}` : undefined
+    }
+  }
+}
+
+/** Texto de la acción: "Revisé tus comidas · del 1 al 7 dic". */
+export function toolLabel(name: string, input: Record<string, unknown>, state: 'running' | 'done') {
+  const [running, done] = labels[name] ?? ['Consultando Tracker', 'Consulté Tracker']
+  const detail = detailFor(name, input)
+  return detail ? `${state === 'running' ? running : done} · ${detail}` : state === 'running' ? running : done
 }
 
 export async function callTool(options: {
@@ -112,7 +162,9 @@ export async function callTool(options: {
   const operation = (!call.namespace || call.namespace === namespace) ? options.tools.get(call.name) : undefined
   const name = operation?.definition.name ?? 'tracker'
   const event = { id: call.call_id, name }
-  await emit({ ...event, status: 'start', summary: 'Consultando Tracker.' })
+  let input: Record<string, unknown> = {}
+  try { input = object(JSON.parse(call.arguments)) } catch { /* se valida abajo */ }
+  await emit({ ...event, status: 'start', summary: toolLabel(name, input, 'running') })
 
   const fail = async (summary: string, output: unknown) => {
     await emit({ ...event, status: 'error', summary })
@@ -121,7 +173,6 @@ export async function callTool(options: {
 
   if (!operation) return fail('La herramienta no está disponible.', { error: 'unknown_tool' })
 
-  let input: Record<string, unknown>
   try {
     input = object(JSON.parse(call.arguments))
     const properties = object(operation.definition.parameters.properties ?? {})
@@ -169,7 +220,7 @@ export async function callTool(options: {
   }
   if (!response.ok) return fail('Tracker rechazó la operación.', output)
   if (name === 'log_meal' && typeof input.photo_path === 'string') options.photoPaths.delete(input.photo_path)
-  const summary = summaryFor(operation, input)
+  const summary = toolLabel(name, input, 'done')
   await emit({ ...event, status: 'done', summary })
   return { output, summary, name, failed: false }
 }
